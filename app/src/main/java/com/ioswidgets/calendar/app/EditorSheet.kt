@@ -16,6 +16,8 @@ import android.widget.TextView
 import com.ioswidgets.calendar.CalendarInfo
 import com.ioswidgets.calendar.CalendarRepository
 import com.ioswidgets.calendar.Draft
+import com.ioswidgets.calendar.EventColor
+import com.ioswidgets.calendar.EventColors
 import com.ioswidgets.calendar.EventDetails
 import com.ioswidgets.calendar.EventEditor
 import com.ioswidgets.calendar.Face
@@ -41,6 +43,8 @@ import java.time.temporal.ChronoUnit
 class EditorSheet private constructor(
     private val shell: Shell,
     private val calendars: List<CalendarInfo>,
+    /** The event colours of each calendar, by its id. */
+    private val palettes: Map<Long, List<EventColor>>,
     private val original: EventDetails?,
     private val reminder: Reminder?,
     draft: Draft,
@@ -62,6 +66,7 @@ class EditorSheet private constructor(
     private var until = Rrule.until(draft.rule, zone)
     private var alerts = draft.alerts
     private var busy = draft.busy
+    private var color = draft.color
     private var hasTime = reminder?.hasTime ?: true
 
     init {
@@ -93,7 +98,7 @@ class EditorSheet private constructor(
 
     private fun state(): List<Any?> = listOf(
         title.text.toString(), location.text.toString(), guests.text.toString(), notes.text.toString(),
-        start, end, allDay, calendar?.id, repeat, until, alerts, busy, hasTime,
+        start, end, allDay, calendar?.id, repeat, until, alerts, busy, hasTime, color,
     )
 
     private fun open() {
@@ -142,7 +147,7 @@ class EditorSheet private constructor(
     private fun heading(build: Group.() -> Unit) {
         val group = Group(context)
         group.add(context.line {
-            bar.background = rounded(if (asReminder) Reminders.COLOR else (calendar?.color ?: Ui.colors.blue) or 0xFF000000.toInt(), 3f)
+            paintBar()
             addView(bar, LinearLayout.LayoutParams(5.dp, 26.dp).apply { marginStart = 14.dp })
             addView(title, weighted())
         })
@@ -151,6 +156,10 @@ class EditorSheet private constructor(
         body.addView(suggestion, spaced(top = 8))
         suggestion.visibility = View.GONE
         guess(title.text.toString())
+    }
+
+    private fun paintBar() {
+        bar.background = rounded(if (asReminder) Reminders.COLOR else (color ?: calendar?.color ?: Ui.colors.blue) or 0xFF000000.toInt(), 3f)
     }
 
     private fun eventForm() {
@@ -188,9 +197,16 @@ class EditorSheet private constructor(
             calendars.map { info ->
                 MenuItem(info.name, checked = info.id == calendar?.id, color = info.color) {
                     calendar = info
-                    bar.background = rounded(info.color or 0xFF000000.toInt(), 3f)
+                    color = color?.let { EventColors.nearest(palettes[info.id].orEmpty(), it)?.color }
+                    build() // Each account has colours of its own.
                 }
             }
+        }
+        calendar?.let { info ->
+            ColorPicker(context, info.color, palettes[info.id].orEmpty(), color) {
+                color = it
+                paintBar()
+            }.addTo(options, ::toggle)
         }
         val choices = if (allDay) listOf(0, 1440, 2880, 10_080) else listOf(0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10_080)
         fun alertRow(index: Int) = choiceRow(options, if (index == 0) R.string.alert else R.string.second_alert, R.drawable.ic_bell, {
@@ -492,7 +508,7 @@ class EditorSheet private constructor(
             begin = millis(if (allDay) start.toLocalDate().atStartOfDay() else start),
             end = millis(if (allDay) end.toLocalDate().plusDays(1).atStartOfDay() else end),
             allDay = allDay, rule = Rrule.build(repeat, customRule, until, allDay, zone),
-            alerts = alerts, guests = typed, busy = busy,
+            alerts = alerts, guests = typed, busy = busy, color = color,
         )
         if (original == null) {
             prefs.lastCalendar = calendar.id
@@ -525,31 +541,39 @@ class EditorSheet private constructor(
         fun weekStartOf(context: Context, prefs: Prefs): DayOfWeek =
             prefs.weekStart ?: java.time.temporal.WeekFields.of(context.resources.configuration.locales[0]).firstDayOfWeek
 
+        /** The calendars that can be written to, in order, with the event colours of each. */
+        private fun choices(context: Context): Map<CalendarInfo, List<EventColor>> {
+            val repository = CalendarRepository(context)
+            return repository.calendars().filter { it.writable }.associateWith(repository::eventColors)
+        }
+
         /** A new event or reminder. Without a [time], it starts at the next full hour. */
         fun create(shell: Shell, day: LocalDate, time: LocalTime? = null, reminder: Boolean = false, preset: (Draft) -> Draft = { it }) {
             val context = shell.context
             val prefs = Prefs(context)
             val zone = ZoneId.systemDefault()
-            shell.store.fetch({ CalendarRepository(context, prefs).calendars().filter { it.writable } }) { result ->
-                val calendars = result.getOrDefault(emptyList())
+            shell.store.fetch({ choices(context) }) { result ->
+                val palettes = result.getOrDefault(emptyMap())
+                val calendars = palettes.keys.toList()
                 val first = calendars.find { it.id == prefs.lastCalendar } ?: calendars.find { it.primary && it.enabled }
                     ?: calendars.find { it.enabled } ?: calendars.firstOrNull()
                 val hour = LocalTime.now().hour + 1
                 val start = (time?.let(day::atTime) ?: day.atStartOfDay().plusHours(minOf(hour, 23).toLong())).atZone(zone)
                 val draft = preset(Draft(first?.id ?: -1, begin = start.toInstant().toEpochMilli(), end = start.plusHours(1).toInstant().toEpochMilli(), alerts = listOf(DEFAULT_ALERT)))
-                EditorSheet(shell, calendars, null, null, draft, reminder || first == null).open()
+                EditorSheet(shell, calendars, palettes.mapKeys { it.key.id }, null, null, draft, reminder || first == null).open()
             }
         }
 
         fun edit(shell: Shell, details: EventDetails) {
             val context = shell.context
-            shell.store.fetch({ CalendarRepository(context).calendars().filter { it.writable } }) {
-                EditorSheet(shell, it.getOrDefault(emptyList()), details, null, details.draft, false).open()
+            shell.store.fetch({ choices(context) }) {
+                val palettes = it.getOrDefault(emptyMap())
+                EditorSheet(shell, palettes.keys.toList(), palettes.mapKeys { it.key.id }, details, null, details.draft, false).open()
             }
         }
 
         fun edit(shell: Shell, reminder: Reminder) =
-            EditorSheet(shell, emptyList(), null, reminder, Draft(-1, begin = reminder.due, end = reminder.due), true).open()
+            EditorSheet(shell, emptyList(), emptyMap(), null, reminder, Draft(-1, begin = reminder.due, end = reminder.due), true).open()
 
         fun chooseScope(shell: Shell, anchor: View, pick: (Scope) -> Unit) = Popover(
             shell, anchor, shell.context.getString(R.string.repeating_question), listOf(

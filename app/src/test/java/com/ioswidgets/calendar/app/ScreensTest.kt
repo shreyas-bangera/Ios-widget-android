@@ -72,6 +72,14 @@ class ScreensTest {
     private fun CalendarActivity.views() = window.decorView.all()
     private fun CalendarActivity.tap(label: Int) =
         views().last { it.isClickable && it.contentDescription == getString(label) }.performClick().also { settle() }
+    /** Taps a row or menu item by its words. */
+    private fun CalendarActivity.tap(label: Int, text: Boolean) {
+        check(text)
+        var view: View = views().last { it is TextView && it.isShown && it.text.toString() == getString(label) }
+        while (!view.isClickable) view = view.parent as View
+        view.performClick()
+        settle()
+    }
     private fun CalendarActivity.shows(text: String) = views().any { it is TextView && it.isShown && it.text.toString() == text }
 
     private fun shoot(name: String, activity: CalendarActivity): Bitmap {
@@ -134,6 +142,62 @@ class ScreensTest {
         assertEquals(1L, event.getAsLong("calendar_id"))
         val begin = java.time.Instant.ofEpochMilli(event.getAsLong("dtstart")).atZone(zone)
         assertEquals(today.plusDays(3), begin.toLocalDate())
+    }
+
+    private fun openHoliday(rule: String? = null): CalendarActivity {
+        connect()
+        calendar.db.execSQL("UPDATE calendars SET calendar_displayName = 'a.rather.long.address@example.com'")
+        for ((key, color) in listOf("1" to 0xFF7986CB, "5" to 0xFFF6BF26, "11" to 0xFFD50000)) {
+            calendar.db.execSQL("INSERT INTO colors VALUES ('me@example.com', 'com.google', 1, '$key', ${color.toInt()})")
+        }
+        val begin = today.toEpochDay() * 86_400_000
+        calendar.db.execSQL(
+            "INSERT INTO events VALUES (9, 1, 'Christmas', '', '', $begin, ${begin + 86_400_000}, NULL, 1, ?, 'UTC', 1, ${0xFF0A84FF.toInt()}, 0, 'me@example.com', 0, NULL)",
+            arrayOf(rule),
+        )
+        val event = com.ioswidgets.calendar.Event(9, "Christmas", begin, begin + 86_400_000, true, 0)
+        return open(CalendarActivity.showEvent(app, event)).also { activity -> waitUntil("the event") { activity.shows("Christmas") } }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h780dp-night-xxhdpi") fun `labels stay whole beside long values`() {
+        val activity = openHoliday()
+        activity.tap(R.string.color, text = true)
+        shoot("sheet_event", activity)
+        for (label in listOf(R.string.calendar, R.string.color, R.string.show_as)) {
+            val view = activity.views().first { it is TextView && it.isShown && it.text.toString() == activity.getString(label) } as TextView
+            assertEquals(activity.getString(label), 1, view.lineCount)
+        }
+    }
+
+    @Test fun `picking a colour saves the account's own id for it`() {
+        val activity = openHoliday()
+        activity.tap(R.string.banana)
+        waitUntil("the colour to be saved") { calendar.updated.any { it.first == "events" } }
+        val change = calendar.updated.single { it.first == "events" }.second
+        assertEquals("5", change.getAsString("eventColor_index"))
+        assertEquals("Only the colour changes", 1, change.size())
+    }
+
+    @Test fun `a repeating event asks which ones to colour`() {
+        val activity = openHoliday("FREQ=YEARLY")
+        activity.tap(R.string.tomato)
+        assertTrue(calendar.updated.none { it.first == "events" })
+        activity.tap(R.string.color_all, text = true)
+        waitUntil("the colour to be saved") { calendar.updated.any { it.first == "events" } }
+        assertEquals("11", calendar.updated.single { it.first == "events" }.second.getAsString("eventColor_index"))
+    }
+
+    @Test @Config(qualifiers = "w360dp-h780dp-night-xxhdpi") fun `a new event is saved in the chosen colour`() {
+        connect()
+        val activity = open(CalendarActivity.newEvent(app, today))
+        activity.views().first { it is EditText && it.isShown }.let { (it as EditText).setText("Picnic") }
+        activity.tap(R.string.color, text = true)
+        activity.tap(R.string.purple)
+        activity.views().first { it is android.widget.ScrollView && it.isShown }.scrollTo(0, 1500)
+        shoot("sheet_editor", activity)
+        activity.tap(R.string.done)
+        waitUntil("the event to be saved") { calendar.inserted.any { it.first == "events" } }
+        assertEquals(0xFFAF52DE.toInt(), calendar.inserted.first { it.first == "events" }.second.getAsInteger("eventColor"))
     }
 
     @Test fun `a new reminder is kept and shown on its day`() {

@@ -331,8 +331,13 @@ class Group(private val context: Context) {
             minimumHeight = 52.dp
             setPadding(16.dp, 6.dp, 14.dp, 6.dp)
             if (icon != 0) addView(context.icon(icon, color).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = 14.dp })
-            addView(context.text(label, 17f, Face.MEDIUM, color), weighted(end = 10))
-            end?.let { addView(it, LinearLayout.LayoutParams(it.layoutParams?.width ?: WRAP, it.layoutParams?.height ?: WRAP)) }
+            // Beside a value the label keeps the width it needs, and a long value is cut instead.
+            addView(context.text(label, 17f, Face.MEDIUM, color), if (end == null) weighted(end = 10) else LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = 12.dp })
+            end?.let {
+                addView(FrameLayout(context).apply {
+                    addView(it, FrameLayout.LayoutParams(it.layoutParams?.width ?: WRAP, it.layoutParams?.height ?: WRAP, Gravity.END or Gravity.CENTER_VERTICAL))
+                }, weighted())
+            }
             if (tap != null) {
                 background = pressable(0, 0f)
                 setOnClickListener { tick(); tap(this) }
@@ -347,7 +352,6 @@ class Group(private val context: Context) {
 fun Context.choice(value: String): TextView = text(value, 17f, Face.REGULAR, Ui.colors.secondary).apply {
     maxLines = 1
     ellipsize = TextUtils.TruncateAt.END
-    maxWidth = 200.dp
     gravity = Gravity.CENTER_VERTICAL
     compoundDrawablePadding = 4.dp
     val arrows = context.getDrawable(com.ioswidgets.calendar.R.drawable.ic_up_down)!!.mutate()

@@ -105,14 +105,17 @@ class WidgetRenderer(
             val timeWidth = painter.text(
                 row, R.id.time, labels.timeRange(event, day), Face.REGULAR, 15f, Palette.secondary, textWidth,
             )
+            val room = textWidth - timeWidth - 16
             val status = when {
                 day != today || event.fills(day, zone) -> null
                 Agenda.isOngoing(event, now) -> context.getString(R.string.now)
                 event == next -> Agenda.minutesUntil(event, now)
-                    ?.let { context.resources.getQuantityString(R.plurals.in_minutes, it, it) }
+                    ?.let { minutes ->
+                        context.resources.getQuantityString(R.plurals.in_minutes, minutes, minutes)
+                            .takeIf { painter.fits(it, Face.ITALIC, 15f, room) } ?: context.getString(R.string.in_minutes_short, minutes)
+                    }
                 else -> null
             }
-            val room = textWidth - timeWidth - 16
             if (status != null && room > 24) {
                 painter.text(row, R.id.countdown, status, Face.ITALIC, 15f, Palette.secondary, room)
             }
@@ -159,13 +162,14 @@ class WidgetRenderer(
         if (allDay.isNotEmpty()) {
             val row = RemoteViews(context.packageName, R.layout.widget_all_day)
             val single = allDay.singleOrNull()
+            val room = width - 28
             val title = single?.title
                 ?: context.resources.getQuantityString(R.plurals.all_day_events, allDay.size, allDay.size)
+                    .takeIf { painter.fits(it, Face.SEMIBOLD, 11.5f, room) } ?: context.getString(R.string.all_day_short, allDay.size)
             val color = single?.color ?: Palette.blue.dark
             painter.tint(row, R.id.pill, Palette.wash(color))
             painter.tint(row, R.id.icon, Palette.vivid(color))
             painter.tint(row, R.id.star, Palette.star)
-            val room = width - 28
             painter.text(
                 row, R.id.title, title, Face.SEMIBOLD, painter.fitting(title, Face.SEMIBOLD, 13f, 11.5f, room), Palette.vivid(color), room,
             )

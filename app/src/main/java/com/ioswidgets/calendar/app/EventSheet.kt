@@ -30,6 +30,7 @@ class EventSheet(private val shell: Shell, private val details: EventDetails) {
     private val zone = ZoneId.systemDefault()
     private val body = context.column()
     private lateinit var sheet: Sheet
+    private val bar = View(context)
 
     fun open() {
         build()
@@ -45,7 +46,8 @@ class EventSheet(private val shell: Shell, private val details: EventDetails) {
         val draft = details.draft
         body.addView(context.line {
             gravity = Gravity.FILL_VERTICAL
-            addView(View(context).apply { background = rounded(details.color or 0xFF000000.toInt(), 3f) }, LinearLayout.LayoutParams(5.dp, MATCH).apply { marginEnd = 14.dp })
+            bar.background = rounded(details.color or 0xFF000000.toInt(), 3f)
+            addView(bar, LinearLayout.LayoutParams(5.dp, MATCH).apply { marginEnd = 14.dp })
             addView(context.column {
                 addView(context.text(draft.title.ifBlank { context.getString(R.string.untitled) }, 25f, Face.DISPLAY_BOLD).apply { setTextIsSelectable(true) })
                 addView(context.text(whenText(draft), 16f, Face.REGULAR, Ui.colors.secondary).apply { setLineSpacing(0f, 1.15f) }, spaced(top = 6))
@@ -72,8 +74,9 @@ class EventSheet(private val shell: Shell, private val details: EventDetails) {
         }
         group.row(context.getString(R.string.calendar), R.drawable.ic_calendar, context.line {
             addView(View(context).apply { background = rounded(details.calendar.color or 0xFF000000.toInt(), 6f) }, LinearLayout.LayoutParams(12.dp, 12.dp).apply { marginEnd = 8.dp })
-            addView(context.text(details.calendar.name, 17f, Face.REGULAR, Ui.colors.secondary).apply { maxLines = 1; maxWidth = 190.dp; ellipsize = android.text.TextUtils.TruncateAt.END })
+            addView(context.text(details.calendar.name, 17f, Face.REGULAR, Ui.colors.secondary).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         })
+        if (details.colors.isNotEmpty()) colorRow(group)
         if (draft.alerts.isNotEmpty()) {
             group.row(context.getString(R.string.alert), R.drawable.ic_bell, context.text(draft.alerts.joinToString("\n") { alertLabel(context, it, draft.allDay) }, 16f, Face.REGULAR, Ui.colors.secondary).apply { gravity = Gravity.END })
         }
@@ -120,6 +123,42 @@ class EventSheet(private val shell: Shell, private val details: EventDetails) {
             delete.row(context.getString(R.string.delete_event), R.drawable.ic_trash, color = Ui.colors.red, tap = { row -> confirmDelete(row) })
             body.addView(delete.view, spaced(top = 24))
         }
+    }
+
+    private fun colorRow(group: Group) {
+        var saved = details.draft.color
+        lateinit var picker: ColorPicker
+        fun paint(color: Int?) {
+            bar.background = rounded((color ?: details.calendar.color) or 0xFF000000.toInt(), 3f)
+        }
+        fun save(color: Int?, scope: Scope) {
+            val context = context.applicationContext
+            shell.store.fetch({ EventEditor(context).setColor(details, color, scope) }) {
+                it.exceptionOrNull()?.let { error ->
+                    picker.set(saved)
+                    paint(saved)
+                    return@fetch shell.failed(error)
+                }
+                saved = color
+                shell.store.invalidate()
+                Widgets.refresh(context) {}
+                // This occurrence is now an event of its own, so what is shown here no longer describes it.
+                if (details.recurring && scope == Scope.THIS) sheet.dismiss()
+            }
+        }
+        picker = ColorPicker(context, details.calendar.color, details.colors, saved) { color ->
+            if (details.recurring) {
+                picker.set(saved) // Until it is clear which events are meant.
+                Popover(shell, picker.grid, context.getString(R.string.color_question), listOf(
+                    MenuItem(context.getString(R.string.color_this)) { picker.set(color); paint(color); save(color, Scope.THIS) },
+                    MenuItem(context.getString(R.string.color_all)) { picker.set(color); paint(color); save(color, Scope.FUTURE) },
+                )).open()
+            } else {
+                paint(color)
+                save(color, Scope.FUTURE)
+            }
+        }
+        picker.addTo(group)
     }
 
     private fun whenText(draft: Draft): String {

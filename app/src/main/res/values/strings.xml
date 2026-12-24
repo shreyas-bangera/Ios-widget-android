@@ -17,10 +17,12 @@
     <string name="no_events">No events</string>
     <string name="no_more_events">No more events today</string>
     <string name="more_events">+%d more</string>
+    <string name="in_minutes_short">in %d min</string>
     <plurals name="in_minutes">
         <item quantity="one">in %d minute</item>
         <item quantity="other">in %d minutes</item>
     </plurals>
+    <string name="all_day_short">%d all-day</string>
     <plurals name="all_day_events">
         <item quantity="one">%d all-day event</item>
         <item quantity="other">%d all-day events</item>
@@ -173,4 +175,35 @@
         <item quantity="one">%d week before</item>
         <item quantity="other">%d weeks before</item>
     </plurals>
+
+    <!-- Event colours -->
+    <string name="color">Colour</string>
+    <string name="calendar_color">Calendar Colour</string>
+    <string name="color_number">Colour %1$d</string>
+    <string name="color_question">This is a repeating event.</string>
+    <string name="color_this">Colour This Event Only</string>
+    <string name="color_all">Colour All Events</string>
+    <string name="tomato">Tomato</string>
+    <string name="flamingo">Flamingo</string>
+    <string name="tangerine">Tangerine</string>
+    <string name="banana">Banana</string>
+    <string name="sage">Sage</string>
+    <string name="basil">Basil</string>
+    <string name="peacock">Peacock</string>
+    <string name="blueberry">Blueberry</string>
+    <string name="lavender">Lavender</string>
+    <string name="grape">Grape</string>
+    <string name="graphite">Graphite</string>
+    <string name="red">Red</string>
+    <string name="orange">Orange</string>
+    <string name="yellow">Yellow</string>
+    <string name="green">Green</string>
+    <string name="teal">Teal</string>
+    <string name="blue">Blue</string>
+    <string name="indigo">Indigo</string>
+    <string name="purple">Purple</string>
+    <string name="pink">Pink</string>
+    <string name="brown">Brown</string>
+    <string name="grey">Grey</string>
+    <string name="custom">Custom</string>
 </resources>

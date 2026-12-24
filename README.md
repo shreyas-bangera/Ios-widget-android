@@ -11,7 +11,7 @@ It shows the events from the Google account on your phone.
 
 - **Year, month and day** open out of one another. The month can be Compact, Stacked, Details or List; the
   day can be Single Day, Multi Day or List.
-- **Add and edit events**, with repeats, alerts, guests, location and notes. Changes to a repeating event can apply to
+- **Add and edit events**, with repeats, alerts, guests, colours, location and notes. Changes to a repeating event can apply to
   that event only or to all future ones.
 - **Reminders** sit among the events and can be completed from their notification.
 - **Inbox** for invitations: accept, maybe or decline.

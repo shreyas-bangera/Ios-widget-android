@@ -8,6 +8,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Calendars
+import android.provider.CalendarContract.Colors
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.ExtendedProperties
 import android.provider.CalendarContract.Instances
@@ -56,6 +57,16 @@ class CalendarRepository(private val context: Context, private val prefs: Prefs 
             val byDefault = it.enabled && (it.accountType == GOOGLE_ACCOUNT || !hasGoogle)
             it.copy(enabled = prefs.calendarEnabled(it.id) ?: byDefault)
         }.sortedBy { it.accountType != GOOGLE_ACCOUNT }
+    }
+
+    /** The colours events in [calendar] can have. Accounts such as Google only sync colours from their own list. */
+    fun eventColors(calendar: CalendarInfo): List<EventColor> {
+        val own = context.contentResolver.query(
+            Colors.CONTENT_URI, arrayOf(Colors.COLOR_KEY, Colors.COLOR),
+            "${Colors.ACCOUNT_NAME} = ? AND ${Colors.ACCOUNT_TYPE} = ? AND ${Colors.COLOR_TYPE} = ${Colors.TYPE_EVENT}",
+            arrayOf(calendar.account, calendar.accountType), null,
+        ).rows { getString(0)?.takeIf { it.isNotEmpty() }?.let { it to getInt(1) } }.toMap()
+        return if (own.isEmpty()) EventColors.standard(context) else EventColors.named(context, calendar.accountType, own)
     }
 
     /** What a widget should show for the days in [from]..[to]. */

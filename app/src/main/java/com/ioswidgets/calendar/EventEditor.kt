@@ -32,6 +32,8 @@ data class Draft(
     val alerts: List<Int> = emptyList(),
     val guests: List<String> = emptyList(),
     val busy: Boolean = true,
+    /** The event's own colour, or null to follow its calendar. */
+    val color: Int? = null,
 )
 
 /** One occurrence of a stored event, with the series it belongs to. */
@@ -48,6 +50,8 @@ class EventDetails(
     val editable: Boolean,
     val invited: Boolean,
     val videoUrl: String?,
+    /** The colours it can be given; empty when it cannot be changed. */
+    val colors: List<EventColor>,
 ) {
     val recurring get() = draft.rule != null
 }
@@ -69,6 +73,7 @@ class EventEditor(private val context: Context) {
             Events.CALENDAR_ID, Events.TITLE, Events.EVENT_LOCATION, Events.DESCRIPTION, Events.DTSTART,
             Events.DTEND, Events.DURATION, Events.ALL_DAY, Events.RRULE, Events.EVENT_TIMEZONE, Events.AVAILABILITY,
             Events.DISPLAY_COLOR, Events.SELF_ATTENDEE_STATUS, Events.ORGANIZER, Events.GUESTS_CAN_MODIFY,
+            Events.EVENT_COLOR,
         )
         return resolver.query(uri, columns, null, null, null)?.use {
             if (!it.moveToFirst()) return null
@@ -94,6 +99,7 @@ class EventEditor(private val context: Context) {
                     alerts = alerts(id),
                     guests = guests.filter { guest -> !guest.organizer }.map { guest -> guest.email },
                     busy = it.getInt(10) != Events.AVAILABILITY_FREE,
+                    color = if (it.isNull(15)) null else it.getInt(15) or 0xFF000000.toInt(),
                 ),
                 seriesStart = start,
                 timeZone = it.getString(9) ?: ZoneId.systemDefault().id,
@@ -109,6 +115,8 @@ class EventEditor(private val context: Context) {
                 invited = status != Attendees.ATTENDEE_STATUS_NONE && !organizer.equals(calendar.owner, ignoreCase = true) &&
                     guests.any { guest -> guest.email.equals(calendar.owner, ignoreCase = true) } && repository.canWrite(),
                 videoUrl = Agenda.findVideoLink(it.getString(2), it.getString(3)),
+                // Colours are personal, so other people's meetings can have one too.
+                colors = if (calendar.writable && repository.canWrite()) repository.eventColors(calendar) else emptyList(),
             )
         }
     }
@@ -130,7 +138,10 @@ class EventEditor(private val context: Context) {
     }.orEmpty().sortedBy { !it.organizer }
 
     fun insert(draft: Draft): Long {
-        val uri = resolver.insert(Events.CONTENT_URI, values(draft, ZoneId.systemDefault().id).apply { put(Events.CALENDAR_ID, draft.calendarId) })
+        val uri = resolver.insert(Events.CONTENT_URI, values(draft, ZoneId.systemDefault().id).apply { 
+            put(Events.CALENDAR_ID, draft.calendarId)
+            draft.color?.let { putAll(colorValues(draft.calendarId, it)) }
+        })
         val id = uri?.let(ContentUris::parseId) ?: error("The calendar refused the event")
         setAlerts(id, draft.alerts)
         setGuests(id, draft, emptyList())
@@ -139,6 +150,7 @@ class EventEditor(private val context: Context) {
 
     fun update(original: EventDetails, draft: Draft, scope: Scope) {
         val id = original.id
+        val color = if (draft.color == original.draft.color) ContentValues() else colorValues(draft.calendarId, draft.color)
         when {
             !original.recurring && draft.calendarId != original.draft.calendarId -> {
                 insert(draft) // An event cannot change calendar, so it is recreated there.
@@ -146,14 +158,14 @@ class EventEditor(private val context: Context) {
                 return
             }
             !original.recurring || (scope == Scope.FUTURE && isFirst(original)) ->
-                resolver.update(eventUri(id), values(draft, original.timeZone), null, null)
+                resolver.update(eventUri(id), values(draft, original.timeZone).apply { putAll(color) }, null, null)
             scope == Scope.THIS -> {
                 val exception = exception(original, values(draft.copy(rule = null), original.timeZone).apply {
                     // The provider works the end out from the duration here and rejects DTEND.
                     remove(Events.DTEND)
                     remove(Events.RRULE)
                     put(Events.DURATION, Durations.of(draft))
-                })
+                }, color)
                 setAlerts(exception, draft.alerts)
                 return
             }
@@ -166,6 +178,29 @@ class EventEditor(private val context: Context) {
         }
         setAlerts(id, draft.alerts)
         setGuests(id, draft, original.guests)
+    }
+
+    /** Changes only the colour, of one occurrence or of the whole series. */
+    fun setColor(original: EventDetails, color: Int?, scope: Scope) {
+        val values = colorValues(original.draft.calendarId, color)
+        if (original.recurring && scope == Scope.THIS) {
+            setAlerts(exception(original, ContentValues(), values), original.draft.alerts)
+        } else {
+            resolver.update(eventUri(original.id), values, null, null)
+        }
+    }
+
+    private fun colorValues(calendarId: Long, color: Int?) = ContentValues().apply {
+        val colors = if (color == null) emptyList() else {
+            repository.calendars().find { it.id == calendarId }?.let(repository::eventColors).orEmpty()
+        }
+        val key = color?.let { EventColors.nearest(colors, it) }?.key
+        if (key != null) {
+            put(Events.EVENT_COLOR_KEY, key) // The provider fills in the colour itself.
+        } else {
+            putNull(Events.EVENT_COLOR_KEY)
+            put(Events.EVENT_COLOR, color)
+        }
     }
 
     fun delete(original: EventDetails, scope: Scope) {
@@ -190,11 +225,14 @@ class EventEditor(private val context: Context) {
 
     private fun isFirst(original: EventDetails) = original.draft.begin <= original.seriesStart
 
-    private fun exception(original: EventDetails, values: ContentValues): Long {
+    /** [color] is written afterwards: the provider crashes when an exception arrives with a colour key. */
+    private fun exception(original: EventDetails, values: ContentValues, color: ContentValues = ContentValues()): Long {
         if (!isSynced(original.id)) giveSyncId(original)
         values.put(Events.ORIGINAL_INSTANCE_TIME, original.draft.begin)
         val uri = resolver.insert(ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, original.id), values)
-        return uri?.let(ContentUris::parseId) ?: error("The calendar refused the change")
+        val id = uri?.let(ContentUris::parseId) ?: error("The calendar refused the change")
+        if (color.size() > 0) resolver.update(eventUri(id), color, null, null)
+        return id
     }
 
     private fun endSeriesBefore(original: EventDetails) {
