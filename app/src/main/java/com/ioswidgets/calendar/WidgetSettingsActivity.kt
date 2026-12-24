@@ -58,6 +58,7 @@ class WidgetSettingsActivity : Activity() {
         }
         setUpButtons()
         setUpTheme()
+        setUpTaps()
     }
 
     override fun onResume() {
@@ -108,6 +109,18 @@ class WidgetSettingsActivity : Activity() {
                 if (configuring) prefs.setWidgetTheme(widgetId, picked) else prefs.defaultTheme = picked
                 settingsChanged()
             }
+        }
+    }
+
+    private fun setUpTaps() {
+        val views = mapOf(WidgetView.MONTH to R.id.tap_month, WidgetView.DAY to R.id.tap_day, WidgetView.YEAR to R.id.tap_year)
+        findViewById<RadioGroup>(R.id.tap_widget).apply {
+            check(views.getValue(prefs.widgetView))
+            setOnCheckedChangeListener { _, checked -> prefs.widgetView = views.entries.first { it.value == checked }.key }
+        }
+        findViewById<RadioGroup>(R.id.tap_event).apply {
+            check(if (prefs.widgetOpensEvents) R.id.tap_event_details else R.id.tap_event_same)
+            setOnCheckedChangeListener { _, checked -> prefs.widgetOpensEvents = checked == R.id.tap_event_details }
         }
     }
 

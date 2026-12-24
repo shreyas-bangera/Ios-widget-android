@@ -549,6 +549,9 @@ class CalendarActivity : Activity(), Shell {
         val zone = ZoneId.systemDefault()
         val begin = intent.getLongExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, 0)
         val end = intent.getLongExtra(CalendarContract.EXTRA_EVENT_END_TIME, 0)
+        // Read at the moment of the tap, so a change of setting works at once.
+        val widget = intent.hasExtra(WIDGET)
+        val view = if (widget) Level.valueOf(prefs.widgetView.name) else Level.DAY
         fun date(at: Long) = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
         if (animate && intent.action != Intent.ACTION_MAIN) overlays.toList().forEach { gone(it) }
         when {
@@ -572,13 +575,22 @@ class CalendarActivity : Activity(), Shell {
                 }
             }
             data?.pathSegments?.firstOrNull() == "events" -> data.lastPathSegment?.toLongOrNull()?.let {
-                if (begin > 0) go(Level.DAY, animate, if (intent.hasExtra(WHOLE_DAY)) LocalDate.ofEpochDay(begin / Reminders.DAY) else date(begin))
-                openEvent(it, begin, end)
+                if (begin > 0) arrive(view, if (intent.hasExtra(WHOLE_DAY)) LocalDate.ofEpochDay(begin / Reminders.DAY) else date(begin), animate)
+                if (!widget || prefs.widgetOpensEvents) openEvent(it, begin, end)
             }
             data?.pathSegments?.firstOrNull() == "time" -> data.lastPathSegment?.toLongOrNull()?.let {
-                go(Level.DAY, animate, date(it))
+                arrive(view, date(it), animate)
             }
         }
+    }
+
+    private fun arrive(at: Level, date: LocalDate, animate: Boolean) {
+        if (at == Level.DAY) return go(Level.DAY, animate, date)
+        if (level == Level.DAY) day.openAt(date) // The month opens out of the day that is showing.
+        month.select(date)
+        month.show(monthIndex(date))
+        go(at, animate)
+        fillAgenda()
     }
 
     // Permissions
@@ -725,6 +737,7 @@ class CalendarActivity : Activity(), Shell {
         private const val SET_UP = "set_up"
         private const val DAY_ONLY = "day_only"
         private const val WHOLE_DAY = "whole_day"
+        private const val WIDGET = "widget"
         const val NEW_REMINDER = "com.ioswidgets.calendar.NEW_REMINDER"
 
         private val MONTH_STYLES = mapOf(
@@ -746,6 +759,9 @@ class CalendarActivity : Activity(), Shell {
         fun setUp(context: Context): Intent = Intent(context, CalendarActivity::class.java).putExtra(SET_UP, true)
 
         fun showDay(context: Context, day: LocalDate): Intent = intent(context, Intent.ACTION_VIEW, EventEditor.timeUri(noon(day)))
+
+        /** Marks an intent as a tap on a widget, which opens the view chosen for that. */
+        fun fromWidget(intent: Intent): Intent = intent.putExtra(WIDGET, true)
 
         fun newEvent(context: Context, day: LocalDate): Intent = intent(context, Intent.ACTION_INSERT, Events.CONTENT_URI)
             .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, noon(day)).putExtra(DAY_ONLY, true)

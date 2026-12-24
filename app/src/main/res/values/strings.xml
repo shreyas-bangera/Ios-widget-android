@@ -45,6 +45,15 @@
     <string name="theme_system">Automatic</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="when_tapped">When You Tap</string>
+    <string name="tap_widget">The widget opens</string>
+    <string name="tap_event">An event opens</string>
+    <string name="month">Month</string>
+    <string name="day">Day</string>
+    <string name="year">Year</string>
+    <string name="event_details">Event Details</string>
+    <string name="same_as_widget">Same as Widget</string>
+    <string name="tap_footer">Applies to every widget.</string>
     <string name="add_widget">Add to Home Screen</string>
     <string name="pin_unsupported">Touch and hold your Home Screen, then choose Widgets</string>
     <string name="calendars">Calendars</string>

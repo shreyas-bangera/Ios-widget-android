@@ -12,9 +12,11 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import com.ioswidgets.calendar.FakeCalendar
+import com.ioswidgets.calendar.Prefs
 import com.ioswidgets.calendar.R
 import com.ioswidgets.calendar.Reminders
 import com.ioswidgets.calendar.SampleData
+import com.ioswidgets.calendar.WidgetView
 import com.ioswidgets.calendar.app.CalendarActivity.Level
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -144,6 +146,8 @@ class ScreensTest {
         assertEquals(today.plusDays(3), begin.toLocalDate())
     }
 
+    private fun holiday() = (today.toEpochDay() * 86_400_000).let { com.ioswidgets.calendar.Event(9, "Christmas", it, it + 86_400_000, true, 0) }
+
     private fun openHoliday(rule: String? = null): CalendarActivity {
         connect()
         calendar.db.execSQL("UPDATE calendars SET calendar_displayName = 'a.rather.long.address@example.com'")
@@ -155,8 +159,7 @@ class ScreensTest {
             "INSERT INTO events VALUES (9, 1, 'Christmas', '', '', $begin, ${begin + 86_400_000}, NULL, 1, ?, 'UTC', 1, ${0xFF0A84FF.toInt()}, 0, 'me@example.com', 0, NULL)",
             arrayOf(rule),
         )
-        val event = com.ioswidgets.calendar.Event(9, "Christmas", begin, begin + 86_400_000, true, 0)
-        return open(CalendarActivity.showEvent(app, event)).also { activity -> waitUntil("the event") { activity.shows("Christmas") } }
+        return open(CalendarActivity.showEvent(app, holiday())).also { activity -> waitUntil("the event") { activity.shows("Christmas") } }
     }
 
     @Test @Config(qualifiers = "w360dp-h780dp-night-xxhdpi") fun `labels stay whole beside long values`() {
@@ -211,10 +214,44 @@ class ScreensTest {
         waitUntil("the calendar to show it") { activity.store.on(due).any { it.title == "Water plants" } }
     }
 
-    @Test fun `a widget tap opens its day`() {
+    @Test fun `other apps open a day`() {
         connect()
         val activity = open(CalendarActivity.showDay(app, today.plusDays(2)))
         assertEquals(Level.DAY, activity.level)
         assertEquals(today.plusDays(2), activity.day.day)
+    }
+
+    @Test fun `a widget tap opens the month, or whatever was chosen`() {
+        connect()
+        val date = today.plusDays(40)
+        fun tap() = CalendarActivity.fromWidget(CalendarActivity.showDay(app, date))
+        val controller = Robolectric.buildActivity(CalendarActivity::class.java, tap()).setup()
+        val activity = controller.get()
+        settle()
+        assertEquals(Level.MONTH, activity.level)
+        assertEquals(date, activity.month.selected)
+        assertEquals(monthIndex(date), activity.month.month)
+        // The setting is read at each tap, also while the calendar is already open somewhere else.
+        for (view in listOf(WidgetView.DAY, WidgetView.MONTH, WidgetView.YEAR, WidgetView.MONTH)) {
+            Prefs(app).widgetView = view
+            controller.newIntent(tap())
+            settle()
+            assertEquals(view.name, activity.level.name)
+            if (view == WidgetView.DAY) assertEquals(date, activity.day.day)
+            if (view == WidgetView.MONTH) assertEquals(date, activity.month.selected)
+        }
+    }
+
+    @Test fun `tapping an event on a widget opens it over the chosen view`() {
+        val event = holiday()
+        openHoliday()
+        val tap = CalendarActivity.fromWidget(CalendarActivity.showEvent(app, event))
+        val activity = open(tap)
+        waitUntil("the event") { activity.shows("Christmas") }
+        assertEquals(Level.MONTH, activity.level)
+        Prefs(app).widgetOpensEvents = false
+        val plain = open(tap)
+        assertEquals(Level.MONTH, plain.level)
+        assertTrue("No event sheet", plain.views().none { it.isShown && it.contentDescription == app.getString(R.string.close) })
     }
 }

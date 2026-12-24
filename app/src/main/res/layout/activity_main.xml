@@ -152,6 +152,86 @@
             android:textColor="@color/label_secondary"
             android:textSize="13sp" />
 
+        <TextView
+            style="@style/SectionTitle"
+            android:text="@string/when_tapped" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="0dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/inter_regular"
+            android:text="@string/tap_widget"
+            android:textColor="@color/label_secondary"
+            android:textSize="13sp" />
+
+        <RadioGroup
+            android:id="@+id/tap_widget"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="@drawable/app_segment_track"
+            android:orientation="horizontal"
+            android:padding="2dp">
+
+            <RadioButton
+                android:id="@+id/tap_month"
+                style="@style/Segment"
+                android:text="@string/month" />
+
+            <RadioButton
+                android:id="@+id/tap_day"
+                style="@style/Segment"
+                android:text="@string/day" />
+
+            <RadioButton
+                android:id="@+id/tap_year"
+                style="@style/Segment"
+                android:text="@string/year" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="6dp"
+            android:fontFamily="@font/inter_regular"
+            android:text="@string/tap_event"
+            android:textColor="@color/label_secondary"
+            android:textSize="13sp" />
+
+        <RadioGroup
+            android:id="@+id/tap_event"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="@drawable/app_segment_track"
+            android:orientation="horizontal"
+            android:padding="2dp">
+
+            <RadioButton
+                android:id="@+id/tap_event_details"
+                style="@style/Segment"
+                android:text="@string/event_details" />
+
+            <RadioButton
+                android:id="@+id/tap_event_same"
+                style="@style/Segment"
+                android:text="@string/same_as_widget" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="4dp"
+            android:fontFamily="@font/inter_regular"
+            android:text="@string/tap_footer"
+            android:textColor="@color/label_secondary"
+            android:textSize="13sp" />
+
         <LinearLayout
             android:id="@+id/calendars"
             android:layout_width="match_parent"

@@ -31,7 +31,8 @@ Some things Android makes possible that iOS does not do the same way:
 | **Agenda** | 4×4, resizable | Date, week strip, and events with a countdown to the next one |
 | **Up Next** | 2×2, resizable | Today's date, all-day events, and what's coming up |
 
-Tapping a widget opens this calendar at that event or day. On Agenda, tap a day in the week strip to see its events,
+Tapping a widget opens the month, and tapping an event on it opens that event. Both can be changed under **Widgets** in
+the app. On Agenda, tap a day in the week strip to see its events,
 **+** to add an event, and the camera button to join a video call.
 
 ## Set up

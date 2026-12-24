@@ -6,6 +6,9 @@ import java.time.LocalDate
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
+/** What a tap on a widget opens. */
+enum class WidgetView { MONTH, DAY, YEAR }
+
 class Prefs(context: Context) {
     private val store = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
 
@@ -33,6 +36,15 @@ class Prefs(context: Context) {
     var eventAlerts: Boolean
         get() = store.getBoolean("event_alerts", false)
         set(value) = store.edit().putBoolean("event_alerts", value).apply()
+
+    var widgetView: WidgetView
+        get() = store.getString("widget_view", null)?.let { name -> WidgetView.entries.find { it.name == name } } ?: WidgetView.MONTH
+        set(value) = store.edit().putString("widget_view", value.name).apply()
+
+    /** Whether tapping an event on a widget opens that event, rather than only [widgetView]. */
+    var widgetOpensEvents: Boolean
+        get() = store.getBoolean("widget_opens_events", true)
+        set(value) = store.edit().putBoolean("widget_opens_events", value).apply()
 
     var welcomed: Boolean
         get() = store.getBoolean("welcomed", false)

@@ -42,7 +42,7 @@ class WidgetRenderer(
         val subtitle = labels.subtitle(day, today).takeIf { painter.fits(it, Face.REGULAR, 17f, headerWidth) }
             ?: labels.subtitle(day, today, short = true)
         painter.text(views, R.id.subtitle, subtitle, Face.REGULAR, 17f, Palette.secondary, headerWidth)
-        views.setOnClickPendingIntent(R.id.header, openDay(day))
+        for (id in listOf(R.id.root, R.id.header)) views.setOnClickPendingIntent(id, openDay(day))
 
         painter.tint(views, R.id.add_outline, Palette.outline)
         painter.tint(views, R.id.add_icon, Palette.icon)
@@ -240,13 +240,13 @@ class WidgetRenderer(
     }
 
     private fun openDay(day: LocalDate): PendingIntent =
-        activity(CalendarActivity.showDay(context, day), requestCode = day.toEpochDay().toInt())
+        activity(CalendarActivity.fromWidget(CalendarActivity.showDay(context, day)), requestCode = day.toEpochDay().toInt())
 
     private fun addEvent(day: LocalDate): PendingIntent =
         activity(CalendarActivity.newEvent(context, day), requestCode = day.toEpochDay().toInt())
 
     private fun openEvent(event: Event): PendingIntent =
-        activity(CalendarActivity.showEvent(context, event), requestCode = event.begin.hashCode())
+        activity(CalendarActivity.fromWidget(CalendarActivity.showEvent(context, event)), requestCode = event.begin.hashCode())
 
     private fun activity(intent: Intent, requestCode: Int = 0): PendingIntent = PendingIntent.getActivity(
         context, requestCode, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
