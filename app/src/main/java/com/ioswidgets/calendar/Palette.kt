@@ -1,6 +1,7 @@
 package com.ioswidgets.calendar
 
 import android.graphics.Color
+import kotlin.math.abs
 
 enum class Theme { SYSTEM, LIGHT, DARK }
 
@@ -23,10 +24,37 @@ object Palette {
     val onBlue = tone(0xFFFFFFFF, 0xFFFFFFFF)
     val red = tone(0xFFFF3B30, 0xFFFF453A)
 
-    /** Pale wash of the event's colour, as on iOS event blocks. */
-    fun chip(color: Int) = Tone(blend(LIGHT_CARD, color, .11f), blend(DARK_CARD, color, .28f))
-    fun chipTitle(color: Int) = Tone(blend(color, Color.BLACK, .62f), blend(color, Color.WHITE, .72f))
-    fun chipTime(color: Int) = Tone(blend(color, Color.BLACK, .42f), blend(color, Color.WHITE, .52f))
+    /** A wash of the event's colour behind its name. */
+    fun wash(color: Int) = Tone(blend(LIGHT_CARD, color, .16f), blend(DARK_CARD, relight(color, atLeast = .2f), .2f))
+
+    /** The event's colour made bright enough to read on a dark card, or deep enough on light. */
+    fun vivid(color: Int) = Tone(relight(color, atMost = .16f), relight(color, atLeast = .4f))
+
+    /** The star on an all-day event's badge. */
+    val star = tone(0xFFFFFFFF, 0xFF1A1622)
+
+    /** Changes how light a colour is, keeping its hue, until its luminance is within the limits. */
+    private fun relight(color: Int, atLeast: Float = 0f, atMost: Float = 1f): Int {
+        val r = Color.red(color) / 255f
+        val g = Color.green(color) / 255f
+        val b = Color.blue(color) / 255f
+        val high = maxOf(r, g, b)
+        val low = minOf(r, g, b)
+        val spread = high - low
+        var light = (high + low) / 2
+        val saturation = if (spread == 0f) 0f else spread / (1 - abs(2 * light - 1))
+        // The colour with this hue at full strength; each channel is 0..1.
+        fun pure(channel: Float) = if (spread == 0f) 0f else (channel - low) / spread
+        fun at(light: Float): Int {
+            val chroma = (1 - abs(2 * light - 1)) * saturation
+            fun channel(value: Float) = ((light + chroma * (pure(value) - .5f)) * 255 + .5f).toInt().coerceIn(0, 255)
+            return Color.rgb(channel(r), channel(g), channel(b))
+        }
+        while (Color.luminance(at(light)) < atLeast && light < 1f) light += .01f
+        while (Color.luminance(at(light)) > atMost && light > 0f) light -= .01f
+        return at(light.coerceIn(0f, 1f))
+    }
+
     fun event(color: Int) = Tone(opaque(color), opaque(color))
 
     private fun tone(light: Long, dark: Long) = Tone(light.toInt(), dark.toInt())

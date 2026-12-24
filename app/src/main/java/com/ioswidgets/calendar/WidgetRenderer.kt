@@ -161,11 +161,17 @@ class WidgetRenderer(
             val single = allDay.singleOrNull()
             val title = single?.title
                 ?: context.resources.getQuantityString(R.plurals.all_day_events, allDay.size, allDay.size)
-            painter.tint(row, R.id.icon, single?.let { Palette.event(it.color) } ?: Palette.blue)
-            painter.text(row, R.id.title, title, Face.SEMIBOLD, 13f, Palette.number, width - 20)
+            val color = single?.color ?: Palette.blue.dark
+            painter.tint(row, R.id.pill, Palette.wash(color))
+            painter.tint(row, R.id.icon, Palette.vivid(color))
+            painter.tint(row, R.id.star, Palette.star)
+            val room = width - 28
+            painter.text(
+                row, R.id.title, title, Face.SEMIBOLD, painter.fitting(title, Face.SEMIBOLD, 13f, 11.5f, room), Palette.vivid(color), room,
+            )
             if (single != null) row.setOnClickPendingIntent(R.id.row, openEvent(single))
             views.addView(R.id.events, row)
-            space -= 22
+            space -= 24
         }
         val fits = ((space + 4) / 38).toInt().coerceAtLeast(if (allDay.isEmpty()) 1 else 0)
         for (event in timed.take(fits)) views.addView(R.id.events, chip(event, width))
@@ -176,14 +182,14 @@ class WidgetRenderer(
 
     private fun chip(event: Event, width: Float): RemoteViews {
         val chip = RemoteViews(context.packageName, R.layout.widget_event_chip)
-        painter.tint(chip, R.id.chip, Palette.chip(event.color))
-        painter.tint(chip, R.id.bar, Palette.event(event.color))
+        painter.tint(chip, R.id.chip, Palette.wash(event.color))
+        painter.tint(chip, R.id.bar, Palette.vivid(event.color))
         painter.text(
-            chip, R.id.title, event.title, Face.SEMIBOLD, 12.5f, Palette.chipTitle(event.color), width - 13,
+            chip, R.id.title, event.title, Face.SEMIBOLD, 12.5f, Palette.vivid(event.color), width - 13,
         )
         painter.text(
             chip, R.id.time, smallPeriods(labels.compactTimeRange(event, today)),
-            Face.REGULAR, 12f, Palette.chipTime(event.color), width - 13,
+            Face.REGULAR, 12f, Palette.vivid(event.color), width - 13,
         )
         chip.setOnClickPendingIntent(R.id.row, openEvent(event))
         return chip

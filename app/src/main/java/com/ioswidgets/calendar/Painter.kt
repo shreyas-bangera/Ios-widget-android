@@ -57,6 +57,13 @@ class Painter(private val context: Context, private val theme: Theme) {
 
     fun fits(text: String, face: Face, size: Float, width: Float) = paint(face, size).measureText(text) <= width * pxPerDp
 
+    /** The largest size from [size] down to [least] at which [text] fits, so that only long titles are cut. */
+    fun fitting(text: String, face: Face, size: Float, least: Float, width: Float): Float {
+        var chosen = size
+        while (chosen > least && !fits(text, face, chosen, width)) chosen -= .25f
+        return if (fits(text, face, chosen, width)) chosen else size
+    }
+
     /** Draws one line of [text], ellipsized to [maxWidth] dp. Returns the width used, in dp. */
     fun text(
         views: RemoteViews, id: Int, text: CharSequence, face: Face, size: Float, tone: Tone,

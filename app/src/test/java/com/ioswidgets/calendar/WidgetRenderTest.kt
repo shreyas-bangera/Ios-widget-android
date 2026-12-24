@@ -117,6 +117,30 @@ class WidgetRenderTest {
         shoot("upnext_birthday", upNext(Theme.LIGHT, listOf(SampleData.upNext(wednesday, zone)[0].copy(title = "🎂 Mum")) + today), small)
     }
 
+    @Test fun `a single all-day event is a pill in its own colour`() {
+        val holiday = SampleData.upNext(wednesday, zone)[0].copy(title = "Christmas Day", color = 0xFFBF5AF2.toInt())
+        val christmas = LocalDate.of(2026, 12, 25)
+        val event = holiday.copy(begin = christmas.toEpochDay() * 86_400_000, end = (christmas.toEpochDay() + 1) * 86_400_000)
+        val tight = SizeF(147f, 147f)
+        for (theme in listOf(Theme.LIGHT, Theme.DARK)) {
+            val views = renderer(theme, christmas, "09:41").upNext(CalendarState.Ready(listOf(event)), tight)
+            assertEquals(1, shoot("upnext_holiday_${theme.name.lowercase()}", views, tight).rows())
+        }
+    }
+
+    @Test fun `event colours stay readable on both cards`() {
+        // Google's calendar colours, with the extremes of any palette.
+        val colors = listOf(0xD50000, 0xE67C73, 0xF4511E, 0xF6BF26, 0x33B679, 0x0B8043, 0x039BE5, 0x3F51B5, 0x7986CB, 0x8E24AA, 0x616161, 0x000000, 0xFFFFFF)
+        for (color in colors) {
+            val text = Palette.vivid(color or 0xFF000000.toInt())
+            val back = Palette.wash(color or 0xFF000000.toInt())
+            for ((a, b) in listOf(text.light to back.light, text.dark to back.dark)) {
+                val (low, high) = listOf(a, b).map { android.graphics.Color.luminance(it) + .05f }.sorted()
+                assertTrue("%06X has contrast %.1f".format(color, high / low), high / low >= 3.8f)
+            }
+        }
+    }
+
     @Test fun `set-up messages`() {
         val light = renderer(Theme.LIGHT, monday, "10:22")
         shoot("agenda_permission", light.agenda(CalendarState.NeedsPermission, monday, large, 1), large)

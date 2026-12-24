@@ -1,7 +1,7 @@
-<!-- Disc with a star cut out of it, so only the disc takes the tint. ic_all_day_star sits behind it. -->
+<!-- The badge on an all-day event. ic_all_day_star sits on it with a tint of its own. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="16dp" android:height="16dp"
     android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+    <path android:fillColor="#FFFFFF"
         android:pathData="M8,0A8,8 0,1 1,8 16A8,8 0,1 1,8 0ZM8.00,2.80L9.32,6.28L13.04,6.46L10.14,8.80L11.12,12.39L8.00,10.35L4.88,12.39L5.86,8.80L2.96,6.46L6.68,6.28Z" />
 </vector>
