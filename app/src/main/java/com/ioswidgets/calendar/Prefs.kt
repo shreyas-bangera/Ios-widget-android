@@ -1,7 +1,10 @@
 package com.ioswidgets.calendar
 
 import android.content.Context
+import java.time.DayOfWeek
 import java.time.LocalDate
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
 
 class Prefs(context: Context) {
     private val store = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
@@ -16,6 +19,34 @@ class Prefs(context: Context) {
         store.edit().putString("theme_$widgetId", theme.name).apply()
 
     private fun theme(key: String) = store.getString(key, null)?.let { name -> Theme.entries.find { it.name == name } }
+
+    /** Monday or Sunday, or null to follow the phone's region. */
+    var weekStart: DayOfWeek?
+        get() = store.getInt("week_start", 0).takeIf { it != 0 }?.let(DayOfWeek::of)
+        set(value) = store.edit().putInt("week_start", value?.value ?: 0).apply()
+
+    var monthStyle: Int by int("month_style", 2)
+    var dayStyle: Int by int("day_style", 0)
+    var hourHeight: Int by int("hour_height", 60)
+
+    /** Off by default because Google Calendar already sends alerts for the same events. */
+    var eventAlerts: Boolean
+        get() = store.getBoolean("event_alerts", false)
+        set(value) = store.edit().putBoolean("event_alerts", value).apply()
+
+    var welcomed: Boolean
+        get() = store.getBoolean("welcomed", false)
+        set(value) = store.edit().putBoolean("welcomed", value).apply()
+
+    /** The calendar last used for a new event, or -1. */
+    var lastCalendar: Long
+        get() = store.getLong("last_calendar", -1)
+        set(value) = store.edit().putLong("last_calendar", value).apply()
+
+    private fun int(key: String, default: Int) = object : ReadWriteProperty<Any?, Int> {
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = store.getInt(key, default)
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) = store.edit().putInt(key, value).apply()
+    }
 
     /** Null until the user has switched this calendar on or off in the app. */
     fun calendarEnabled(id: Long): Boolean? =

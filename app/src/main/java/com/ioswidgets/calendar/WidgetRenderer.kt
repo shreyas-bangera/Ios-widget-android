@@ -1,23 +1,20 @@
 package com.ioswidgets.calendar
 
 import android.app.PendingIntent
-import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.CalendarContract
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import com.ioswidgets.calendar.app.CalendarActivity
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 /** Builds the two widgets. Sizes are in dp and mirror the fixed heights in the layout files. */
@@ -27,6 +24,7 @@ class WidgetRenderer(
     private val now: Long = System.currentTimeMillis(),
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val labels: Labels = Labels(context, zone),
+    private val weekStart: DayOfWeek = DayOfWeek.MONDAY,
 ) {
     private val painter = Painter(context, theme)
     private val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
@@ -41,7 +39,9 @@ class WidgetRenderer(
             painter.text(views, R.id.day_number, labels.number(day), Face.DISPLAY_BOLD, 44f, Palette.ink, tracking = .05f)
         val headerWidth = width - numberWidth - 14 - 56
         painter.text(views, R.id.month, labels.month(day), Face.MEDIUM, 17f, Palette.ink, headerWidth)
-        painter.text(views, R.id.subtitle, labels.subtitle(day, today), Face.REGULAR, 17f, Palette.secondary, headerWidth)
+        val subtitle = labels.subtitle(day, today).takeIf { painter.fits(it, Face.REGULAR, 17f, headerWidth) }
+            ?: labels.subtitle(day, today, short = true)
+        painter.text(views, R.id.subtitle, subtitle, Face.REGULAR, 17f, Palette.secondary, headerWidth)
         views.setOnClickPendingIntent(R.id.header, openDay(day))
 
         painter.tint(views, R.id.add_outline, Palette.outline)
@@ -67,11 +67,11 @@ class WidgetRenderer(
     private fun week(views: RemoteViews, selected: LocalDate, width: Float, widgetId: Int) {
         views.removeAllViews(R.id.week)
         val pitch = (width + 6) / 7
-        val monday = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val first = selected.with(TemporalAdjusters.previousOrSame(weekStart))
         for (offset in 0L..6L) {
-            val day = monday.plusDays(offset)
+            val day = first.plusDays(offset)
             val cell = RemoteViews(context.packageName, R.layout.widget_week_cell)
-            val tone = if (offset >= 5) Palette.weekend else Palette.ink
+            val tone = if (day.dayOfWeek >= DayOfWeek.SATURDAY) Palette.weekend else Palette.ink
             painter.text(cell, R.id.weekday, labels.shortWeekday(day), Face.MEDIUM, 12.5f, tone, pitch, .02f)
             val dateTone = when (day) {
                 selected -> Palette.onBlue
@@ -203,7 +203,7 @@ class WidgetRenderer(
 
     private fun setUp(views: RemoteViews, state: CalendarState, width: Float) {
         val message = if (state == CalendarState.NeedsAccount) R.string.need_account else R.string.need_permission
-        val open = activity(Intent(context, MainActivity::class.java))
+        val open = activity(CalendarActivity.setUp(context))
         for (text in listOf(message, R.string.tap_to_set_up)) {
             val row = RemoteViews(context.packageName, R.layout.widget_line)
             val heading = text == message
@@ -229,33 +229,14 @@ class WidgetRenderer(
         views.addView(R.id.events, row)
     }
 
-    private fun openDay(day: LocalDate): PendingIntent {
-        val at = if (day == today) now else day.atTime(LocalTime.of(8, 0)).atZone(zone).toInstant().toEpochMilli()
-        val uri = CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
-        return activity(Intent(Intent.ACTION_VIEW, ContentUris.appendId(uri, at).build()), requestCode = OPEN_DAY)
-    }
+    private fun openDay(day: LocalDate): PendingIntent =
+        activity(CalendarActivity.showDay(context, day), requestCode = day.toEpochDay().toInt())
 
-    private fun addEvent(day: LocalDate): PendingIntent {
-        val time = if (day == today) {
-            Instant.ofEpochMilli(now).atZone(zone).truncatedTo(ChronoUnit.HOURS).plusHours(1)
-        } else {
-            day.atTime(9, 0).atZone(zone)
-        }
-        val begin = time.toInstant().toEpochMilli()
-        val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
-            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
-            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, begin + 60 * Agenda.MINUTE)
-        // Extras do not tell PendingIntents apart, so the day has to.
-        return activity(intent, requestCode = day.toEpochDay().toInt())
-    }
+    private fun addEvent(day: LocalDate): PendingIntent =
+        activity(CalendarActivity.newEvent(context, day), requestCode = day.toEpochDay().toInt())
 
-    private fun openEvent(event: Event): PendingIntent {
-        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
-        val intent = Intent(Intent.ACTION_VIEW, uri)
-            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.begin)
-            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
-        return activity(intent, requestCode = event.begin.hashCode())
-    }
+    private fun openEvent(event: Event): PendingIntent =
+        activity(CalendarActivity.showEvent(context, event), requestCode = event.begin.hashCode())
 
     private fun activity(intent: Intent, requestCode: Int = 0): PendingIntent = PendingIntent.getActivity(
         context, requestCode, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -274,6 +255,5 @@ class WidgetRenderer(
     private companion object {
         const val AGENDA_SIDES = 41
         const val UPNEXT_SIDES = 34
-        const val OPEN_DAY = 1
     }
 }

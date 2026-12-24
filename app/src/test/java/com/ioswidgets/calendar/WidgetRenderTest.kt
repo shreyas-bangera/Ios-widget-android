@@ -1,6 +1,8 @@
 package com.ioswidgets.calendar
 
+import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.SizeF
@@ -8,12 +10,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
+import com.ioswidgets.calendar.app.CalendarActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.LocalDate
@@ -64,6 +68,7 @@ class WidgetRenderTest {
             val name = theme.name.lowercase()
             val view = shoot("agenda_$name", agenda(theme, SampleData.agenda(monday, zone)), large)
             assertEquals(3, view.rows())
+            assertEquals("Today, Monday", view.findViewById<View>(R.id.subtitle).contentDescription)
             // 44 dp type in Inter is about 53 dp tall and "12" about 48 dp wide.
             val number = view.findViewById<View>(R.id.day_number)
             val density = context.resources.displayMetrics.density
@@ -93,7 +98,8 @@ class WidgetRenderTest {
             SampleData.agenda(monday, zone)[2].copy(id = 10, title = "हिंदी मीटिंग कार्यक्रम"),
         )
         val narrow = SizeF(280f, 440f)
-        shoot("agenda_busy_narrow", agenda(Theme.LIGHT, busy, narrow, time = "13:20"), narrow)
+        val cramped = shoot("agenda_busy_narrow", agenda(Theme.LIGHT, busy, narrow, time = "13:20"), narrow)
+        assertEquals("Today, Mon", cramped.findViewById<View>(R.id.subtitle).contentDescription)
         val wide = SizeF(380f, 180f)
         shoot("agenda_short", agenda(Theme.DARK, SampleData.agenda(monday, zone), wide), wide)
         shoot("agenda_other_day", agenda(Theme.LIGHT, emptyList(), large, monday.plusDays(1)), large)
@@ -116,5 +122,21 @@ class WidgetRenderTest {
         shoot("agenda_permission", light.agenda(CalendarState.NeedsPermission, monday, large, 1), large)
         shoot("upnext_permission", light.upNext(CalendarState.NeedsPermission, small), small)
         shoot("upnext_account", light.upNext(CalendarState.NeedsAccount, small), small)
+    }
+
+    @Test fun `taps open this calendar, not another app`() {
+        val view = shoot("agenda_taps", agenda(Theme.LIGHT, SampleData.agenda(monday, zone)), large)
+        val taps = mapOf(
+            view.findViewById<View>(R.id.header) to Intent.ACTION_VIEW,
+            view.findViewById<View>(R.id.add) to Intent.ACTION_INSERT,
+            view.findViewById<ViewGroup>(R.id.events).getChildAt(0).findViewById<View>(R.id.row) to Intent.ACTION_VIEW,
+            shoot("upnext_taps", upNext(Theme.LIGHT, emptyList()), small).findViewById<View>(R.id.root) to Intent.ACTION_VIEW,
+        )
+        for ((target, action) in taps) {
+            target.performClick()
+            val opened = shadowOf(context as Application).nextStartedActivity
+            assertEquals(CalendarActivity::class.java.name, opened.component?.className)
+            assertEquals(action, opened.action)
+        }
     }
 }

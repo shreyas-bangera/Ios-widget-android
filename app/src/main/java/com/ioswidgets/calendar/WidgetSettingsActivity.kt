@@ -33,7 +33,7 @@ import java.util.concurrent.Executors
  * Connects the calendar, previews the widgets and holds their settings. Opened from a widget's own
  * settings it edits that widget; opened from the launcher it edits the default for all of them.
  */
-class MainActivity : Activity() {
+class WidgetSettingsActivity : Activity() {
     private val prefs by lazy { Prefs(this) }
     private val repository by lazy { CalendarRepository(this, prefs) }
     private val worker = Executors.newSingleThreadExecutor()
@@ -102,7 +102,7 @@ class MainActivity : Activity() {
             Theme.SYSTEM to R.id.theme_system, Theme.LIGHT to R.id.theme_light, Theme.DARK to R.id.theme_dark,
         )
         findViewById<RadioGroup>(R.id.theme).apply {
-            check(buttons.getValue(this@MainActivity.theme))
+            check(buttons.getValue(this@WidgetSettingsActivity.theme))
             setOnCheckedChangeListener { _, checked ->
                 val picked = buttons.entries.first { it.value == checked }.key
                 if (configuring) prefs.setWidgetTheme(widgetId, picked) else prefs.defaultTheme = picked
@@ -241,7 +241,7 @@ class MainActivity : Activity() {
             isChecked = calendar.enabled
             setOnCheckedChangeListener { _, on ->
                 prefs.setCalendarEnabled(calendar.id, on)
-                Widgets.refresh(this@MainActivity) {}
+                Widgets.refresh(this@WidgetSettingsActivity) {}
             }
         }
         row.addView(switch)

@@ -1,42 +1,73 @@
-# iOS-style calendar widgets for Android
+# iOS-style calendar for Android
 
-Two home-screen widgets that show events from the Google account on your phone, in light and dark.
+A calendar app and two home-screen widgets with the look and motion of the iOS 26 calendar, in light and dark.
+It shows the events from the Google account on your phone.
+
+![Month, day, event editor, year and list screens](docs/calendar.png)
 
 ![Agenda and Up Next widgets in light and dark](docs/widgets.png)
+
+## The calendar
+
+- **Year, month and day** open out of one another. The month can be Compact, Stacked, Details or List; the
+  day can be Single Day, Multi Day or List.
+- **Add and edit events**, with repeats, alerts, guests, location and notes. Changes to a repeating event can apply to
+  that event only or to all future ones.
+- **Reminders** sit among the events and can be completed from their notification.
+- **Inbox** for invitations: accept, maybe or decline.
+- **Search**, and a choice of which calendars to show.
+
+Some things Android makes possible that iOS does not do the same way:
+
+- Type "Lunch tomorrow 1–2pm" as a title and tap the suggestion to fill in the date and time.
+- Pinch the month to change how much it shows, and pinch the day to make hours taller.
+- Hold an event and drag it to another time, or hold an empty hour to add one there.
+- Hold the app icon for New Event and New Reminder.
+
+## The widgets
 
 | Widget | Size | Shows |
 | --- | --- | --- |
 | **Agenda** | 4×4, resizable | Date, week strip, and events with a countdown to the next one |
 | **Up Next** | 2×2, resizable | Today's date, all-day events, and what's coming up |
 
-**On the widgets:** tap a day in the week strip to see its events, **+** to add an event, an event to
-open it, and the camera button to join its video call.
+Tapping a widget opens this calendar at that event or day. On Agenda, tap a day in the week strip to see its events,
+**+** to add an event, and the camera button to join a video call.
 
 ## Set up
 
-1. Install the app, open it, and tap **Allow calendar access**.
-2. Tap **Add to Home Screen** under a widget, or use your launcher's widget picker.
-3. Choose **Automatic**, **Light** or **Dark** under Appearance. To give one widget its own look, touch
-   and hold it and open its settings.
+1. Install the app, open it, and allow calendar access.
+2. For the widgets, tap the calendar button at the bottom right, then **Widgets**, then **Add to Home Screen**. Your
+   launcher's widget picker works too.
+3. Choose **Automatic**, **Light** or **Dark** under Appearance. To give one widget its own look, touch and hold it and
+   open its settings.
 
-Turn individual calendars on or off in the app. Until you do, it follows what is ticked in Google Calendar.
+**Event Alerts** are off to begin with, because Google Calendar already sends them. Turn them on if you remove or
+silence Google Calendar.
 
 ## How it gets your events
 
-The app reads Android's calendar database, which Google Calendar keeps in sync, and shows only calendars
-belonging to Google accounts. There is no API key or separate sign-in, and it works offline. The app has no
-internet permission.
+The app reads and writes Android's calendar database, which Google Calendar keeps in sync. There is no API key or
+separate sign-in, it works offline, and the app has no internet permission. If there is no Google account, it shows the
+phone's other calendars. Reminders are kept only on the phone, since Android has no shared place for them.
 
-If events are missing, check that Calendar sync is on under Settings → Accounts → Google.
+If events are missing, check that Calendar sync is on under Settings → Accounts → Google. A repeating event you have
+just added has to sync once before a single occurrence of it can be changed.
 
 ## Build
 
-Needs JDK 17+ and Android SDK 36. Runs on Android 8.0 and later.
+Needs JDK 17+ and Android SDK 36. Runs on Android 8.0 and later; the blurred glass needs Android 12, and older
+versions get a plain fill.
 
 ```sh
-./gradlew :app:assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease     # app/build/outputs/apk/release/app-release.apk
 ./gradlew :app:testDebugUnitTest   # also saves renders to app/build/screenshots
 ```
+
+The release build is signed with your local debug key, so that it can be installed directly. Use your own key to publish it.
+
+The code uses only the Android framework, with no other libraries in the app. The screens are in
+`app/src/main/java/com/ioswidgets/calendar/app`; the widgets, calendar access and reminders are one folder up.
 
 To update the picker previews after a design change, replace the `preview_*.png` files in
 `drawable-nodpi` and `drawable-night-nodpi` with fresh renders.

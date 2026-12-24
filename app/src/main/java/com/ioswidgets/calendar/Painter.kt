@@ -49,16 +49,20 @@ class Painter(private val context: Context, private val theme: Theme) {
         }
     }
 
+    private fun paint(face: Face, size: Float, tracking: Float = 0f) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+        typeface = typeface(context, face)
+        textSize = size * pxPerDp
+        letterSpacing = tracking
+    }
+
+    fun fits(text: String, face: Face, size: Float, width: Float) = paint(face, size).measureText(text) <= width * pxPerDp
+
     /** Draws one line of [text], ellipsized to [maxWidth] dp. Returns the width used, in dp. */
     fun text(
         views: RemoteViews, id: Int, text: CharSequence, face: Face, size: Float, tone: Tone,
         maxWidth: Float = 1000f, tracking: Float = 0f,
     ): Float {
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            typeface = typeface(context, face)
-            textSize = size * pxPerDp
-            letterSpacing = tracking
-        }
+        val paint = paint(face, size, tracking)
         val line = if (text is Spanned) text else text.toString().replace('\n', ' ')
         val limit = (maxWidth * pxPerDp).toInt().coerceAtLeast(1)
         val width = ceil(Layout.getDesiredWidth(line, paint)).toInt().coerceIn(1, limit)

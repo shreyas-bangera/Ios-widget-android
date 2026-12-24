@@ -12,7 +12,14 @@ data class CalendarInfo(
     val color: Int,
     val synced: Boolean,
     val enabled: Boolean,
+    val accountType: String = CalendarRepository.GOOGLE_ACCOUNT,
+    val writable: Boolean = true,
+    val primary: Boolean = false,
+    val owner: String = account,
 )
+
+/** How the user has answered an invitation. Their own events count as accepted. */
+enum class Response { ACCEPTED, TENTATIVE, PENDING }
 
 data class Event(
     val id: Long,
@@ -22,7 +29,17 @@ data class Event(
     val allDay: Boolean,
     val color: Int,
     val videoUrl: String? = null,
+    val location: String = "",
+    val calendarId: Long = 0,
+    val recurring: Boolean = false,
+    val response: Response = Response.ACCEPTED,
+    /** A reminder kept by this app rather than an event. Its [id] is negative. */
+    val reminder: Boolean = false,
+    val done: Boolean = false,
 ) {
+    /** Outlook and Google put this in the title when an organiser calls a meeting off. */
+    val cancelled get() = CANCELLED.any { title.startsWith(it, ignoreCase = true) }
+
     /** All-day events are stored as UTC midnights, whatever the phone's time zone. */
     private fun zoneFor(zone: ZoneId) = if (allDay) ZoneOffset.UTC else zone
 
@@ -38,6 +55,10 @@ data class Event(
     /** True for all-day events and for timed ones that cover the whole of [day]. */
     fun fills(day: LocalDate, zone: ZoneId) =
         allDay || (firstDay(zone) < day && lastDay(zone) > day)
+
+    private companion object {
+        val CANCELLED = listOf("Canceled:", "Cancelled:")
+    }
 }
 
 /** What a widget should show. */
@@ -56,7 +77,7 @@ object Agenda {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         return events
             .filter { it.isOn(day, zone) }
-            .filter { day != today || it.allDay || it.end > now }
+            .filter { !it.done && (day != today || it.allDay || it.reminder || it.end > now) }
             .sortedWith(compareBy({ !it.fills(day, zone) }, { it.begin }, { it.end }, { it.title }))
     }
 

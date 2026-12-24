@@ -28,7 +28,7 @@
                 android:layout_weight="1"
                 android:accessibilityHeading="true"
                 android:fontFamily="@font/inter_display_bold"
-                android:text="@string/app_name"
+                android:text="@string/widgets"
                 android:textColor="@color/label"
                 android:textSize="30sp"
                 tools:targetApi="28" />

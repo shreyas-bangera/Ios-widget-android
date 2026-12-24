@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.util.Log
 import android.util.SizeF
 import android.widget.RemoteViews
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -94,11 +95,15 @@ object Widgets {
 
         for (id in agendas) {
             val day = prefs.selectedDay(id, today)
-            val renderer = WidgetRenderer(context, prefs.widgetTheme(id), now, zone)
+            val renderer = WidgetRenderer(
+                context, prefs.widgetTheme(id), now, zone, weekStart = prefs.weekStart ?: DayOfWeek.MONDAY,
+            )
             update(manager, id) { size -> renderer.agenda(stateFor(day), day, size, id) }
         }
         for (id in upNexts) {
-            val renderer = WidgetRenderer(context, prefs.widgetTheme(id), now, zone)
+            val renderer = WidgetRenderer(
+                context, prefs.widgetTheme(id), now, zone, weekStart = prefs.weekStart ?: DayOfWeek.MONDAY,
+            )
             update(manager, id) { size -> renderer.upNext(stateFor(today), size) }
         }
         val events = (stateFor(today) as? CalendarState.Ready)?.events.orEmpty()

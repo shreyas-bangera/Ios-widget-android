@@ -9,16 +9,22 @@ import android.net.Uri
 /** SQLite stand-in for the system calendar provider. */
 class FakeCalendar : ContentProvider() {
     val db: SQLiteDatabase = SQLiteDatabase.create(null).apply {
-        execSQL("CREATE TABLE calendars (_id, calendar_displayName, account_name, account_type, calendar_color, visible, sync_events, isPrimary)")
-        execSQL("CREATE TABLE instances (event_id, calendar_id, title, begin, end, allDay, displayColor, eventLocation, description, eventStatus, selfAttendeeStatus)")
+        execSQL("CREATE TABLE calendars (_id, calendar_displayName, account_name, account_type, calendar_color, visible, sync_events, isPrimary, calendar_access_level, ownerAccount)")
+        execSQL("CREATE TABLE instances (event_id, calendar_id, title, begin, end, allDay, displayColor, eventLocation, description, eventStatus, selfAttendeeStatus, rrule)")
         execSQL("CREATE TABLE extendedproperties (event_id, value)")
     }
+
+    /** What was added, by table. */
+    val inserted = java.util.concurrent.CopyOnWriteArrayList<Pair<String, ContentValues>>()
 
     override fun onCreate() = true
     override fun query(uri: Uri, columns: Array<String>?, where: String?, args: Array<String>?, order: String?): Cursor =
         db.query(uri.pathSegments.first(), columns, where, args, null, null, order)
     override fun getType(uri: Uri): String? = null
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri {
+        inserted += uri.pathSegments.first() to ContentValues(values)
+        return uri.buildUpon().appendPath("${inserted.size}").build()
+    }
     override fun delete(uri: Uri, where: String?, args: Array<String>?) = 0
     override fun update(uri: Uri, values: ContentValues?, where: String?, args: Array<String>?) = 0
 }

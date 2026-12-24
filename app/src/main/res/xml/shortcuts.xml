@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_event"
+        android:icon="@drawable/shortcut_event"
+        android:shortcutShortLabel="@string/new_event">
+        <intent
+            android:action="android.intent.action.INSERT"
+            android:targetPackage="com.ioswidgets.calendar"
+            android:targetClass="com.ioswidgets.calendar.app.CalendarActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_reminder"
+        android:icon="@drawable/shortcut_reminder"
+        android:shortcutShortLabel="@string/new_reminder">
+        <intent
+            android:action="com.ioswidgets.calendar.NEW_REMINDER"
+            android:targetPackage="com.ioswidgets.calendar"
+            android:targetClass="com.ioswidgets.calendar.app.CalendarActivity" />
+    </shortcut>
+</shortcuts>

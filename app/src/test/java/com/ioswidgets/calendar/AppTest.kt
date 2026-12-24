@@ -38,11 +38,11 @@ class AppTest {
     private fun connect(day: LocalDate = LocalDate.now()) {
         shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR)
         val db = Robolectric.setupContentProvider(FakeCalendar::class.java, CalendarContract.AUTHORITY).db
-        db.execSQL("INSERT INTO calendars VALUES (1, 'Personal', 'me@example.com', 'com.google', ${0xFF039BE5.toInt()}, 1, 1, 1)")
-        db.execSQL("INSERT INTO calendars VALUES (2, 'Holidays', 'me@example.com', 'com.google', ${0xFF0B8043.toInt()}, 0, 0, 0)")
+        db.execSQL("INSERT INTO calendars VALUES (1, 'Personal', 'me@example.com', 'com.google', ${0xFF039BE5.toInt()}, 1, 1, 1, 700, 'me@example.com')")
+        db.execSQL("INSERT INTO calendars VALUES (2, 'Holidays', 'me@example.com', 'com.google', ${0xFF0B8043.toInt()}, 0, 0, 0, 200, 'me@example.com')")
         val begin = SampleData.millis(day, "00:00", zone)
         val end = SampleData.millis(day.plusDays(1), "00:00", zone)
-        db.execSQL("INSERT INTO instances VALUES (7, 1, 'Real event', $begin, $end, 0, ${0xFF039BE5.toInt()}, '', '', 1, 1)")
+        db.execSQL("INSERT INTO instances VALUES (7, 1, 'Real event', $begin, $end, 0, ${0xFF039BE5.toInt()}, '', '', 1, 1, NULL)")
     }
 
     /** Lets background work post its results to the main thread until [ready], or fails after 20 s. */
@@ -55,8 +55,8 @@ class AppTest {
         throw AssertionError("Timed out waiting for $what\n" + ShadowLog.getLogsForTag("CalendarWidgets").joinToString("\n") { "${it.msg} ${it.throwable?.stackTraceToString()}" })
     }
 
-    private fun screen(name: String): MainActivity {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    private fun screen(name: String): WidgetSettingsActivity {
+        val activity = Robolectric.buildActivity(WidgetSettingsActivity::class.java).setup().get()
         waitUntil("previews") { activity.findViewById<ViewGroup>(R.id.upnext_preview).childCount > 0 }
         val content = activity.findViewById<ViewGroup>(R.id.scroll).getChildAt(0)
         val bitmap = Bitmap.createBitmap(content.width, content.height, Bitmap.Config.ARGB_8888)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.format.DateFormat
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -32,14 +33,16 @@ class Labels(
 
     fun number(day: LocalDate): String = String.format(locale, "%d", day.dayOfMonth)
 
-    fun subtitle(day: LocalDate, today: LocalDate): String {
+    /** "Today, Thursday", with a [short] form for narrow widgets: "Today, Thu". */
+    fun subtitle(day: LocalDate, today: LocalDate, short: Boolean = false): String {
         val relative = when (day) {
             today -> R.string.today
             today.plusDays(1) -> R.string.tomorrow
             today.minusDays(1) -> R.string.yesterday
             else -> return weekday(day)
         }
-        return "${context.getString(relative)}, ${weekday(day)}"
+        val name = if (short) day.dayOfWeek.getDisplayName(TextStyle.SHORT_STANDALONE, locale) else weekday(day)
+        return "${context.getString(relative)}, $name"
     }
 
     /** "10:30 AM – 12:45 PM", or "1:15 – 2:15 PM" when both ends share a period. */
@@ -52,6 +55,15 @@ class Labels(
     val periodMarkers: List<String> =
         if (is24Hour) emptyList()
         else listOf(6, 18).map { period.format(ZonedDateTime.of(2024, 1, 1, it, 0, 0, 0, zone)) }
+
+    /** "3 PM" on the hour is still "3:00 PM" here; callers that want less trim it. */
+    fun clock(time: LocalTime): String = time(time.atDate(LocalDate.of(2024, 1, 1)).atZone(zone), compact = false)
+
+    /** "3:00PM", the way lists show a start and an end. */
+    fun tight(at: Long): String {
+        val time = Instant.ofEpochMilli(at).atZone(zone)
+        return digits(time, false) + if (is24Hour) "" else period.format(time)
+    }
 
     private fun range(event: Event, day: LocalDate, compact: Boolean): String {
         if (event.fills(day, zone)) return context.getString(R.string.all_day)
