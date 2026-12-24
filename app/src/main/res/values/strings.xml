@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Calendar Widgets</string>
+    <string name="agenda_name">Agenda</string>
+    <string name="agenda_description">Week strip and the day\'s events</string>
+    <string name="upnext_name">Up Next</string>
+    <string name="upnext_description">Today\'s date and your next events</string>
+
+    <string name="today">Today</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="all_day">All day</string>
+    <string name="now">now</string>
+    <string name="until_time">Until %s</string>
+    <string name="from_time">From %s</string>
+    <string name="untitled">(No title)</string>
+    <string name="no_events">No events</string>
+    <string name="no_more_events">No more events today</string>
+    <string name="more_events">+%d more</string>
+    <plurals name="in_minutes">
+        <item quantity="one">in %d minute</item>
+        <item quantity="other">in %d minutes</item>
+    </plurals>
+    <plurals name="all_day_events">
+        <item quantity="one">%d all-day event</item>
+        <item quantity="other">%d all-day events</item>
+    </plurals>
+
+    <string name="need_permission">Calendar access off</string>
+    <string name="need_account">Connect Google</string>
+    <string name="tap_to_set_up">Tap to set up</string>
+
+    <string name="add_event">Add event</string>
+    <string name="join_call">Join video call</string>
+
+    <string name="connect_permission_body">The widgets read the Google calendars already synced to this phone. Nothing leaves your device.</string>
+    <string name="connect_account_body">No Google calendars were found on this phone. Add your Google account and turn on Calendar sync.</string>
+    <string name="allow_access">Allow calendar access</string>
+    <string name="add_account">Add Google account</string>
+    <string name="appearance">Appearance</string>
+    <string name="appearance_default_footer">Used by every widget that has no appearance of its own. To set one widget, touch and hold it and choose its settings.</string>
+    <string name="appearance_widget_footer">Applies to this widget only.</string>
+    <string name="theme_system">Automatic</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="add_widget">Add to Home Screen</string>
+    <string name="pin_unsupported">Touch and hold your Home Screen, then choose Widgets</string>
+    <string name="calendars">Calendars</string>
+    <string name="not_synced">Not synced to this phone</string>
+    <string name="done">Done</string>
+</resources>

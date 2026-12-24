@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="screen">#F2F2F7</color>
+    <color name="group">#FFFFFF</color>
+    <color name="label">#000000</color>
+    <color name="label_secondary">#6C6C70</color>
+    <color name="separator">#D1D1D6</color>
+    <color name="segment_track">#E4E4E9</color>
+    <color name="segment_thumb">#FFFFFF</color>
+    <color name="accent">#0069D9</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="wallpaper">#5B7FC4</color>
+    <color name="widget_card">#FFFFFF</color>
+    <bool name="light_bars">true</bool>
+</resources>
