@@ -21,7 +21,10 @@ import com.ioswidgets.calendar.EventColors
 import com.ioswidgets.calendar.EventDetails
 import com.ioswidgets.calendar.EventEditor
 import com.ioswidgets.calendar.Face
+import com.ioswidgets.calendar.Kind
 import com.ioswidgets.calendar.Labels
+import com.ioswidgets.calendar.Look
+import com.ioswidgets.calendar.Looks
 import com.ioswidgets.calendar.Prefs
 import com.ioswidgets.calendar.R
 import com.ioswidgets.calendar.Reminder
@@ -67,6 +70,8 @@ class EditorSheet private constructor(
     private var alerts = draft.alerts
     private var busy = draft.busy
     private var color = draft.color
+    private var look = original?.let { Looks(context).of(it.id) } ?: Look()
+    private var pickers: LookPickers? = null
     private var hasTime = reminder?.hasTime ?: true
 
     init {
@@ -98,7 +103,7 @@ class EditorSheet private constructor(
 
     private fun state(): List<Any?> = listOf(
         title.text.toString(), location.text.toString(), guests.text.toString(), notes.text.toString(),
-        start, end, allDay, calendar?.id, repeat, until, alerts, busy, hasTime, color,
+        start, end, allDay, calendar?.id, repeat, until, alerts, busy, hasTime, color, look,
     )
 
     private fun open() {
@@ -111,7 +116,7 @@ class EditorSheet private constructor(
             context.text(context.getString(if (asReminder) (if (reminder == null) R.string.new_reminder else R.string.reminder) else R.string.edit_event), 17f, Face.SEMIBOLD)
                 .apply { gravity = Gravity.CENTER }
         }
-        save = context.solidButton(Ui.colors.red, R.drawable.ic_check, R.string.done) { save() }
+        save = context.solidButton(Ui.colors.tint, R.drawable.ic_check, R.string.done) { save() }
         sheet = Sheet(shell, centre, body, save) {
             val changed = state() != untouched
             if (changed) Popover(shell, sheet.closeButton, listOf(
@@ -206,8 +211,12 @@ class EditorSheet private constructor(
             ColorPicker(context, info.color, palettes[info.id].orEmpty(), color) {
                 color = it
                 paintBar()
+                pickers?.refresh()
             }.addTo(options, ::toggle)
         }
+        val automatic = { Kind.of(title.text.toString()).takeIf { it != Kind.EVENT } ?: if (allDay) Kind.STAR else Kind.EVENT }
+        pickers = LookPickers(shell, look, automatic, { (color ?: calendar?.color ?: Ui.colors.blue) or 0xFF000000.toInt() }) { look = it }
+            .apply { addTo(options, ::toggle) }
         val choices = if (allDay) listOf(0, 1440, 2880, 10_080) else listOf(0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10_080)
         fun alertRow(index: Int) = choiceRow(options, if (index == 0) R.string.alert else R.string.second_alert, R.drawable.ic_bell, {
             alerts.getOrNull(index)?.let { EventSheet.alertLabel(context, it, allDay) } ?: context.getString(R.string.none)
@@ -428,6 +437,7 @@ class EditorSheet private constructor(
 
     private fun titled() {
         save.alpha = if (title.text.isBlank()) .45f else 1f
+        pickers?.refresh()
         guess(title.text.toString())
     }
 
@@ -512,11 +522,11 @@ class EditorSheet private constructor(
         )
         if (original == null) {
             prefs.lastCalendar = calendar.id
-            write { EventEditor(it).insert(draft) }
+            write { Looks(it).set(EventEditor(it).insert(draft), look) }
         } else if (!original.recurring) {
-            write { EventEditor(it).update(original, draft, Scope.FUTURE) }
+            write { Looks(it).set(EventEditor(it).update(original, draft, Scope.FUTURE), look) }
         } else {
-            chooseScope(shell, save) { scope -> write { EventEditor(it).update(original, draft, scope) } }
+            chooseScope(shell, save) { scope -> write { Looks(it).set(EventEditor(it).update(original, draft, scope), look) } }
         }
     }
 

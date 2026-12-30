@@ -5,7 +5,9 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.text.StaticLayout
+import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -14,7 +16,9 @@ import android.widget.BaseAdapter
 import android.widget.ListView
 import com.ioswidgets.calendar.Event
 import com.ioswidgets.calendar.Face
+import com.ioswidgets.calendar.Kind
 import com.ioswidgets.calendar.Labels
+import com.ioswidgets.calendar.Looks
 import com.ioswidgets.calendar.R
 import com.ioswidgets.calendar.Response
 import java.time.LocalDate
@@ -33,6 +37,9 @@ sealed interface Item {
 open class EventList(context: Context) : ListView(context) {
     var onEvent: (Event) -> Unit = {}
     var onTick: (Event) -> Unit = {}
+
+    /** Set where tapping a day's heading leads somewhere. */
+    var onOpenDay: ((LocalDate) -> Unit)? = null
     protected var items: List<Item> = emptyList()
         private set
     private val labels = Labels(context, ZoneId.systemDefault())
@@ -44,13 +51,13 @@ open class EventList(context: Context) : ListView(context) {
         override fun getViewTypeCount() = 2
         override fun getItemViewType(position: Int) = if (items[position] is Item.Entry) 0 else 1
         override fun areAllItemsEnabled() = false
-        override fun isEnabled(position: Int) = items[position] is Item.Entry
+        override fun isEnabled(position: Int) = items[position].let { it is Item.Entry || it is Item.Day && onOpenDay != null }
 
         override fun getView(position: Int, old: View?, parent: ViewGroup): View = when (val item = items[position]) {
             is Item.Entry -> ((old as? EventRow) ?: EventRow(context, labels) { onTick(it) }).apply {
-                bind(item.event, item.date, items.getOrNull(position + 1).let { it is Item.Entry && it.event.allDay && item.event.allDay })
+                bind(item.event, item.date)
             }
-            is Item.Day -> ((old as? DayRow) ?: DayRow(context)).apply { bind(item.date) }
+            is Item.Day -> ((old as? DayRow) ?: DayRow(context)).apply { bind(item.date, onOpenDay != null) }
             is Item.Note -> ((old as? DayRow) ?: DayRow(context)).apply { bind(item.text) }
         }
     }
@@ -62,9 +69,11 @@ open class EventList(context: Context) : ListView(context) {
         isVerticalScrollBarEnabled = false
         adapter = rows
         setOnItemClickListener { _, view, position, _ ->
-            (items.getOrNull(position) as? Item.Entry)?.let {
-                view.tick()
-                onEvent(it.event)
+            view.tick()
+            when (val item = items.getOrNull(position)) {
+                is Item.Entry -> onEvent(item.event)
+                is Item.Day -> onOpenDay?.invoke(item.date)
+                else -> Unit
             }
         }
     }
@@ -78,64 +87,75 @@ open class EventList(context: Context) : ListView(context) {
 /** A day's heading, or a quiet line of text. */
 @SuppressLint("ViewConstructor")
 class DayRow(context: Context) : View(context) {
-    private val paint = Ui.text(Face.SEMIBOLD, 16f)
+    private val paint = Ui.text(Face.SEMIBOLD, 17f)
     private val line = Ui.stroke(Ui.colors.line, .6f)
-    private val format = DateTimeFormatter.ofPattern("EEEE – d MMM", locale())
+    private val arrow = Ui.stroke(Ui.colors.tertiary, 2f).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val format = DateTimeFormatter.ofPattern("EEEE, d MMMM", locale())
     private var text = ""
     private var note = false
+    private var opens = false
 
     init {
-        paint.textSize = Ui.sp(16f)
+        paint.textSize = Ui.sp(17f)
     }
 
     private fun locale(): Locale = resources.configuration.locales[0]
 
-    fun bind(day: LocalDate) {
+    fun bind(day: LocalDate, opens: Boolean) {
         val now = LocalDate.now()
-        text = format.format(day) + if (day.year == now.year) "" else " ${day.year}"
+        show(format.format(day) + if (day.year == now.year) "" else " ${day.year}", Face.SEMIBOLD, if (day == now) Ui.colors.tint else Ui.colors.label)
+        this.opens = opens
         note = false
-        paint.typeface = Ui.face(Face.SEMIBOLD)
-        paint.color = if (day == now) Ui.colors.red else Ui.colors.label
-        contentDescription = text
-        requestLayout()
-        invalidate()
     }
 
     fun bind(message: String) {
-        text = message
+        show(message, Face.REGULAR, Ui.colors.secondary)
         note = true
-        paint.typeface = Ui.face(Face.REGULAR)
-        paint.color = Ui.colors.secondary
+    }
+
+    private fun show(text: String, face: Face, color: Int) {
+        this.text = text
+        paint.typeface = Ui.face(face)
+        paint.color = color
         contentDescription = text
         requestLayout()
         invalidate()
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) =
-        setMeasuredDimension(MeasureSpec.getSize(widthSpec), if (note) 60.dp else 54.dp)
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), if (note) 60.dp else 48.dp)
 
     override fun onDraw(canvas: Canvas) {
         if (note) {
             canvas.drawText(text, (width - paint.measureText(text)) / 2, paint.centered(height / 2f), paint)
-        } else {
-            canvas.drawText(text, 18f.dp, paint.centered(height - 18f.dp), paint)
-            canvas.drawLine(18f.dp, height - 1f, width - 18f.dp, height - 1f, line)
+            return
+        }
+        if (opens) canvas.drawLine(18f.dp, 2f.dp, width - 18f.dp, 2f.dp, line) // Below the month grid.
+        val y = height / 2f + 2f.dp
+        canvas.drawText(text, 18f.dp, paint.centered(y), paint)
+        if (opens) {
+            val x = 18f.dp + paint.measureText(text) + 12f.dp
+            canvas.drawLine(x, y - 5f.dp, x + 5f.dp, y, arrow)
+            canvas.drawLine(x + 5f.dp, y, x, y + 5f.dp, arrow)
         }
     }
 }
 
+/** An event as a card in its own colour: icon, title, place and time. */
 @SuppressLint("ViewConstructor")
 class EventRow(context: Context, private val labels: Labels, private val onTick: (Event) -> Unit) : View(context) {
-    private val title = Ui.text(Face.SEMIBOLD, 16f)
-    private val detail = Ui.text(Face.REGULAR, 13.5f)
-    private val time = Ui.text(Face.MEDIUM, 14.5f, align = Paint.Align.LEFT)
+    private val title = Ui.text(Face.SEMIBOLD, 17f)
+    private val detail = Ui.text(Face.REGULAR, 13.5f, Ui.colors.secondary)
+    private val time = Ui.text(Face.REGULAR, 15.5f)
+    private val later = Ui.text(Face.REGULAR, 13f)
     private val fill = Ui.fill(0)
-    private val line = Ui.stroke(Ui.colors.line, .6f)
+    private val edge = Ui.stroke(0, .8f)
     private val hatch = Hatch()
     private val rect = RectF()
+    private val looks = Looks(context)
 
     private lateinit var event: Event
-    private var followed = false
+    private var icon: Drawable? = null
     private var heading = ""
     private var place = ""
     private var from: StaticLayout? = null
@@ -143,27 +163,25 @@ class EventRow(context: Context, private val labels: Labels, private val onTick:
     private var fitted = 0
 
     init {
-        title.textSize = Ui.sp(16f)
+        title.textSize = Ui.sp(17f)
         detail.textSize = Ui.sp(13.5f)
-        time.textSize = Ui.sp(14.5f)
+        time.textSize = Ui.sp(15.5f)
+        later.textSize = Ui.sp(13f)
+        time.color = Ui.colors.label.alpha(.82f)
+        later.color = Ui.colors.secondary
     }
 
-    fun bind(event: Event, day: LocalDate, followed: Boolean) {
+    fun bind(event: Event, day: LocalDate) {
         val zone = ZoneId.systemDefault()
         this.event = event
-        this.followed = followed
+        icon = context.getDrawable((looks.of(event.id).kind ?: Kind.of(event)).icon)!!.mutate().apply { setTint(0xFFFFFFFF.toInt()) }
+        fun text(value: String, paint: TextPaint) = Texts.wrap(Texts.time(value, labels), paint, 130.dp, 1)
         val whole = event.fills(day, zone)
-        fun text(value: String) = Texts.wrap(Texts.time(value, labels), time, 120.dp, 1)
-        if (whole) {
-            from = text(resources.getString(R.string.all_day_gutter))
-            to = null
-        } else {
-            from = text(if (event.firstDay(zone) < day) "…" else labels.tight(event.begin))
-            to = when {
-                event.reminder || event.end <= event.begin -> null
-                event.lastDay(zone) > day -> text("…")
-                else -> text(labels.tight(event.end))
-            }
+        from = text(if (whole) resources.getString(R.string.all_day) else if (event.firstDay(zone) < day) "…" else labels.tight(event.begin), time)
+        to = when {
+            whole || event.reminder || event.end <= event.begin -> null
+            event.lastDay(zone) > day -> text("…", later)
+            else -> text(labels.tight(event.end), later)
         }
         place = event.location.lineSequence().firstOrNull().orEmpty()
         fitted = 0
@@ -172,78 +190,72 @@ class EventRow(context: Context, private val labels: Labels, private val onTick:
         invalidate()
     }
 
-    override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(
-        MeasureSpec.getSize(widthSpec), (if (to == null) Ui.sp(24f) + 22f.dp else Ui.sp(40f) + 22f.dp).toInt(),
-    )
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) =
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), maxOf(65f.dp, Ui.sp(38f) + 24f.dp).toInt())
 
     override fun onDraw(canvas: Canvas) {
-        val right = width - 18f.dp
-        val room = right - 8f.dp - 52f.dp - (from!!.getLineWidth(0).coerceAtLeast(to?.getLineWidth(0) ?: 0f)) - 12f.dp
+        rect.set(16f.dp, 4f.dp, width - 16f.dp, height - 4f.dp)
+        val right = rect.right - 15f.dp
+        val start = rect.left + 66f.dp
+        val room = right - start - maxOf(from!!.getLineWidth(0), to?.getLineWidth(0) ?: 0f) - 12f.dp
         if (fitted != room.toInt()) {
             fitted = room.toInt()
             heading = Texts.cut(event.title, title, room)
             place = Texts.cut(place, detail, room)
         }
-        if (to == null) drawPlain(canvas, right) else drawTimed(canvas, right)
+        val pending = event.response == Response.PENDING || event.cancelled
+        val radius = 15f.dp
+        fill.color = if (pending) Ui.colors.pendingFill else Ui.colors.card(event.color)
+        canvas.drawRoundRect(rect, radius, radius, fill)
+        if (event.response != Response.ACCEPTED) hatch.draw(canvas, rect, radius, Ui.colors.onPending(event.color), 1f)
+        edge.color = Ui.colors.cardEdge(event.color)
+        canvas.drawRoundRect(rect, radius, radius, edge)
+
+        val y = height / 2f
+        val x = rect.left + 34f.dp
+        if (event.reminder) drawTick(canvas, x, y) else drawTile(canvas, x, y, if (pending) .55f else 1f)
+
+        val upper = y - Ui.sp(9.5f)
+        val lower = y + Ui.sp(10.5f)
+        title.color = if (event.done || pending) Ui.colors.secondary else Ui.colors.label
+        title.isStrikeThruText = event.done || event.cancelled
+        canvas.drawText(heading, start, title.centered(if (place.isEmpty()) y else upper), title)
+        if (place.isNotEmpty()) canvas.drawText(place, start, detail.centered(lower), detail)
+        drawTime(canvas, from!!, right, if (to == null) y else upper)
+        to?.let { drawTime(canvas, it, right, lower) }
     }
 
-    private fun drawTime(canvas: Canvas, layout: StaticLayout, right: Float, y: Float, color: Int) {
-        layout.paint.color = color
+    private fun drawTile(canvas: Canvas, x: Float, y: Float, alpha: Float) {
+        val half = 19f.dp
+        fill.color = Ui.colors.tile(event.color).alpha(alpha)
+        canvas.drawRoundRect(x - half, y - half, x + half, y + half, 11f.dp, 11f.dp, fill)
+        icon?.apply {
+            val size = 12f.dp
+            setBounds((x - size).toInt(), (y - size).toInt(), (x + size).toInt(), (y + size).toInt())
+            draw(canvas)
+        }
+    }
+
+    private fun drawTick(canvas: Canvas, x: Float, y: Float) {
+        fill.color = Ui.colors.accent(event.color)
+        fill.style = Paint.Style.STROKE
+        fill.strokeWidth = 2f.dp
+        canvas.drawCircle(x, y, 11f.dp, fill)
+        fill.style = Paint.Style.FILL
+        if (event.done) canvas.drawCircle(x, y, 7f.dp, fill)
+    }
+
+    private fun drawTime(canvas: Canvas, layout: StaticLayout, right: Float, y: Float) {
         canvas.save()
         canvas.translate(right - layout.getLineWidth(0), y - layout.height / 2f)
         layout.draw(canvas)
         canvas.restore()
     }
 
-    /** All-day events and reminders: a round mark, the title and nothing behind them. */
-    private fun drawPlain(canvas: Canvas, right: Float) {
-        val y = height / 2f
-        val mark = 29f.dp
-        fill.color = Ui.colors.accent(event.color)
-        if (event.reminder) {
-            fill.style = Paint.Style.STROKE
-            fill.strokeWidth = 1.8f.dp
-            canvas.drawCircle(mark, y, 9.5f.dp, fill)
-            fill.style = Paint.Style.FILL
-            if (event.done) canvas.drawCircle(mark, y, 6f.dp, fill)
-        } else {
-            canvas.drawCircle(mark, y, 10f.dp, fill)
-            fill.color = Ui.colors.background
-            canvas.drawRoundRect(mark - 4.6f.dp, y - 4.4f.dp, mark + 4.6f.dp, y + 4.6f.dp, 2f.dp, 2f.dp, fill)
-            fill.color = Ui.colors.accent(event.color)
-            canvas.drawRect(mark - 3.2f.dp, y - 1.2f.dp, mark + 3.2f.dp, y + 3.2f.dp, fill)
-        }
-        title.color = if (event.done) Ui.colors.secondary else Ui.colors.label
-        title.isStrikeThruText = event.done || event.cancelled
-        canvas.drawText(heading, 48f.dp, title.centered(y), title)
-        drawTime(canvas, from!!, right, y, Ui.colors.secondary)
-        if (followed) canvas.drawLine(48f.dp, height - 1f, right, height - 1f, line)
-    }
-
-    private fun drawTimed(canvas: Canvas, right: Float) {
-        rect.set(14f.dp, 2f.dp, width - 14f.dp, height - 2f.dp)
-        val pending = event.response == Response.PENDING || event.cancelled
-        val color = if (pending) Ui.colors.label else Ui.colors.onFill(event.color)
-        fill.color = if (pending) Ui.colors.pendingFill else Ui.colors.fill(event.color)
-        canvas.drawRoundRect(rect, 9f.dp, 9f.dp, fill)
-        if (event.response != Response.ACCEPTED) hatch.draw(canvas, rect, 9f.dp, if (pending) Ui.colors.onPending(event.color) else color, 1f)
-        fill.color = Ui.colors.accent(event.color)
-        canvas.drawRoundRect(20f.dp, 8f.dp, 24f.dp, height - 8f.dp, 2f.dp, 2f.dp, fill)
-        val upper = height / 2f - Ui.sp(10f)
-        val lower = height / 2f + Ui.sp(10f)
-        title.color = color
-        title.isStrikeThruText = event.cancelled
-        canvas.drawText(heading, 34f.dp, title.centered(if (place.isEmpty()) height / 2f else upper), title)
-        detail.color = color.alpha(.8f)
-        if (place.isNotEmpty()) canvas.drawText(place, 34f.dp, detail.centered(lower), detail)
-        drawTime(canvas, from!!, right - 6f.dp, upper, color)
-        drawTime(canvas, to!!, right - 6f.dp, lower, color.alpha(.75f))
-    }
-
     /** The ring on a reminder is its own target; the rest of the row belongs to the list. */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(touch: MotionEvent): Boolean {
-        if (!event.reminder || touch.x > 52f.dp && touch.actionMasked == MotionEvent.ACTION_DOWN) return false
+        if (!event.reminder || touch.x > 76f.dp && touch.actionMasked == MotionEvent.ACTION_DOWN) return false
         if (touch.actionMasked == MotionEvent.ACTION_UP) {
             confirm()
             onTick(event)

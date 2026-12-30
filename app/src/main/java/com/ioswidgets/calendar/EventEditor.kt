@@ -64,6 +64,7 @@ class NotSyncedYet : Exception()
 class EventEditor(private val context: Context) {
     private val resolver = context.contentResolver
     private val repository = CalendarRepository(context)
+    private val looks = Looks(context)
 
     /** Reads the occurrence of event [id] that runs from [begin] to [end]; 0 means the first one. */
     fun load(id: Long, begin: Long, end: Long): EventDetails? {
@@ -148,14 +149,16 @@ class EventEditor(private val context: Context) {
         return id
     }
 
-    fun update(original: EventDetails, draft: Draft, scope: Scope) {
+    /** Returns the event that now holds the change, which is a new one when a series was split. */
+    fun update(original: EventDetails, draft: Draft, scope: Scope): Long {
         val id = original.id
         val color = if (draft.color == original.draft.color) ContentValues() else colorValues(draft.calendarId, draft.color)
         when {
             !original.recurring && draft.calendarId != original.draft.calendarId -> {
-                insert(draft) // An event cannot change calendar, so it is recreated there.
+                val moved = insert(draft) // An event cannot change calendar, so it is recreated there.
+                looks.copy(id, moved)
                 delete(original, Scope.FUTURE)
-                return
+                return moved
             }
             !original.recurring || (scope == Scope.FUTURE && isFirst(original)) ->
                 resolver.update(eventUri(id), values(draft, original.timeZone).apply { putAll(color) }, null, null)
@@ -167,17 +170,17 @@ class EventEditor(private val context: Context) {
                     put(Events.DURATION, Durations.of(draft))
                 }, color)
                 setAlerts(exception, draft.alerts)
-                return
+                return exception
             }
             else -> {
                 val rule = draft.rule?.let { continuing(original, it) }
                 endSeriesBefore(original)
-                insert(draft.copy(rule = rule))
-                return
+                return insert(draft.copy(rule = rule)).also { looks.copy(id, it) }
             }
         }
         setAlerts(id, draft.alerts)
         setGuests(id, draft, original.guests)
+        return id
     }
 
     /** Changes only the colour, of one occurrence or of the whole series. */
@@ -205,8 +208,10 @@ class EventEditor(private val context: Context) {
 
     fun delete(original: EventDetails, scope: Scope) {
         when {
-            !original.recurring || (scope == Scope.FUTURE && isFirst(original)) ->
+            !original.recurring || (scope == Scope.FUTURE && isFirst(original)) -> {
                 resolver.delete(eventUri(original.id), null, null)
+                looks.forget(original.id)
+            }
             scope == Scope.THIS -> exception(original, ContentValues().apply { put(Events.STATUS, Events.STATUS_CANCELED) })
             else -> endSeriesBefore(original)
         }
@@ -232,6 +237,7 @@ class EventEditor(private val context: Context) {
         val uri = resolver.insert(ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, original.id), values)
         val id = uri?.let(ContentUris::parseId) ?: error("The calendar refused the change")
         if (color.size() > 0) resolver.update(eventUri(id), color, null, null)
+        looks.copy(original.id, id)
         return id
     }
 

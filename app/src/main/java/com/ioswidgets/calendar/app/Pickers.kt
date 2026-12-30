@@ -35,7 +35,7 @@ class DayPicker(context: Context, private var picked: LocalDate, private val wee
     private val letter = Ui.text(Face.SEMIBOLD, 11f, Ui.colors.tertiary, Paint.Align.CENTER)
     private val number = Ui.text(Face.REGULAR, 18f, align = Paint.Align.CENTER)
     private val fill = Ui.fill(0)
-    private val arrow = Ui.stroke(Ui.colors.red, 2.2f).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val arrow = Ui.stroke(Ui.colors.tint, 2.2f).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val head = 40f.dp
     private val letters = 24f.dp
     private val row = 42f.dp
@@ -111,10 +111,10 @@ class DayPicker(context: Context, private var picked: LocalDate, private val wee
             val cy = head + letters + ((lead + i) / 7 + .5f) * row
             val chosen = day == picked
             if (chosen) {
-                fill.color = if (day == today) Ui.colors.red else Palette.blend(Ui.colors.group, Ui.colors.red, .22f)
+                fill.color = if (day == today) Ui.colors.tint else Palette.blend(Ui.colors.group, Ui.colors.tint, .22f)
                 canvas.drawCircle(cx, cy, 20f.dp * pop.value, fill)
             }
-            number.color = if (chosen && day == today) 0xFFFFFFFF.toInt() else if (chosen || day == today) Ui.colors.red else Ui.colors.label
+            number.color = if (chosen && day == today) Ui.colors.onTint else if (chosen || day == today) Ui.colors.tint else Ui.colors.label
             number.typeface = Ui.face(if (chosen) Face.SEMIBOLD else Face.REGULAR)
             canvas.drawText("${i + 1}", cx, number.centered(cy), number)
         }

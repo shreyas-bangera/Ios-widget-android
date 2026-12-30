@@ -10,12 +10,15 @@ import android.text.util.Linkify
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import com.ioswidgets.calendar.Cover
 import com.ioswidgets.calendar.Draft
 import com.ioswidgets.calendar.Event
 import com.ioswidgets.calendar.EventDetails
 import com.ioswidgets.calendar.EventEditor
 import com.ioswidgets.calendar.Face
 import com.ioswidgets.calendar.Guest
+import com.ioswidgets.calendar.Kind
+import com.ioswidgets.calendar.Looks
 import com.ioswidgets.calendar.R
 import com.ioswidgets.calendar.Response
 import com.ioswidgets.calendar.Rrule
@@ -30,34 +33,62 @@ class EventSheet(private val shell: Shell, private val details: EventDetails) {
     private val zone = ZoneId.systemDefault()
     private val body = context.column()
     private lateinit var sheet: Sheet
-    private val bar = View(context)
+    private val looks = Looks(context)
+    private var look = looks.of(details.id)
+    private var color = details.color or 0xFF000000.toInt()
+    private val automatic = Kind.of(Event(details.id, details.draft.title, 0, 0, details.draft.allDay, 0, details.videoUrl))
+    private val top = context.column()
+    private val cover = CoverView(context, shell.store)
+    private var pickers: LookPickers? = null
 
     fun open() {
         build()
-        val edit = if (details.editable) context.capsule(R.string.edit) {
-            sheet.dismiss()
-            EditorSheet.edit(shell, details)
-        } else null
-        sheet = Sheet(shell, context.text(context.getString(R.string.event), 17f, Face.SEMIBOLD).apply { gravity = Gravity.CENTER }, body, edit)
+        val edit = if (details.editable) context.capsule(R.string.edit, action = ::edit) else null
+        sheet = Sheet(shell, View(context), body, edit)
         sheet.open()
+    }
+
+    private fun edit() {
+        sheet.dismiss()
+        EditorSheet.edit(shell, details)
+    }
+
+    /** The picture with the title on it, or the title alone, as chosen. */
+    private fun showTop() {
+        val draft = details.draft
+        val title = draft.title.ifBlank { context.getString(R.string.untitled) }
+        val chosen = look.coverFor(automatic)
+        top.removeAllViews()
+        if (chosen == Cover.None) {
+            top.addView(context.line {
+                addView(View(context).apply { background = rounded(color, 3f) }, LinearLayout.LayoutParams(5.dp, MATCH).apply { marginEnd = 14.dp })
+                addView(context.text(title, 27f, Face.DISPLAY_BOLD).apply { setTextIsSelectable(true) }, weighted())
+            }, spaced(top = 6, bottom = 2, start = 4))
+        } else {
+            cover.show(chosen, look.kind ?: automatic, color, title)
+            top.addView(cover, spaced(top = 2))
+        }
+        pickers?.refresh()
     }
 
     private fun build() {
         val draft = details.draft
+        body.addView(top, spaced())
+        showTop()
         body.addView(context.line {
-            gravity = Gravity.FILL_VERTICAL
-            bar.background = rounded(details.color or 0xFF000000.toInt(), 3f)
-            addView(bar, LinearLayout.LayoutParams(5.dp, MATCH).apply { marginEnd = 14.dp })
+            gravity = Gravity.TOP
+            addView(context.icon(R.drawable.ic_calendar).apply { (layoutParams as LinearLayout.LayoutParams).setMargins(16.dp, 1.dp, 14.dp, 0) })
             addView(context.column {
-                addView(context.text(draft.title.ifBlank { context.getString(R.string.untitled) }, 25f, Face.DISPLAY_BOLD).apply { setTextIsSelectable(true) })
-                addView(context.text(whenText(draft), 16f, Face.REGULAR, Ui.colors.secondary).apply { setLineSpacing(0f, 1.15f) }, spaced(top = 6))
+                val (day, time) = whenText(draft)
+                addView(context.text(day, 17f, Face.SEMIBOLD))
+                addView(context.text(time, 16f, Face.REGULAR, Ui.colors.secondary), spaced(top = 5))
                 if (details.recurring) {
                     val repeat = Rrule.repeatOf(draft.rule)
                     val until = Rrule.until(draft.rule, zone)?.let { context.getString(R.string.until_date, MEDIUM.format(it)) }.orEmpty()
-                    addView(context.text(context.getString(R.string.repeats, context.getString(repeat.label)) + until, 16f, Face.REGULAR, Ui.colors.secondary), spaced(top = 3))
+                    addView(context.text(context.getString(R.string.repeats, context.getString(repeat.label)) + until, 16f, Face.REGULAR, Ui.colors.secondary), spaced(top = 4))
                 }
             }, weighted())
-        }, spaced(top = 4, bottom = 18, start = 4))
+        }, spaced(top = 18, bottom = 18))
 
         details.videoUrl?.let { url ->
             body.addView(context.wideButton(R.string.join_call, R.drawable.ic_camera, Ui.colors.green, 0xFFFFFFFF.toInt()) {
@@ -73,14 +104,21 @@ class EventSheet(private val shell: Shell, private val details: EventDetails) {
             })
         }
         group.row(context.getString(R.string.calendar), R.drawable.ic_calendar, context.line {
-            addView(View(context).apply { background = rounded(details.calendar.color or 0xFF000000.toInt(), 6f) }, LinearLayout.LayoutParams(12.dp, 12.dp).apply { marginEnd = 8.dp })
-            addView(context.text(details.calendar.name, 17f, Face.REGULAR, Ui.colors.secondary).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        })
+            addView(View(context).apply { background = rounded(details.calendar.color or 0xFF000000.toInt(), 6f) }, LinearLayout.LayoutParams(12.dp, 12.dp).apply { marginEnd = 9.dp })
+            addView(context.text(details.calendar.name, 17f, Face.REGULAR, Ui.colors.secondary).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, weighted(WRAP))
+            if (details.editable) addView(arrow())
+        }, tap = if (details.editable) { _ -> edit() } else null)
         if (details.colors.isNotEmpty()) colorRow(group)
+        pickers = LookPickers(shell, look, { automatic }, { color }) {
+            look = it
+            looks.set(details.id, it)
+            showTop()
+            shell.store.invalidate() // The lists show the icon too.
+        }.apply { addTo(group) }
         if (draft.alerts.isNotEmpty()) {
             group.row(context.getString(R.string.alert), R.drawable.ic_bell, context.text(draft.alerts.joinToString("\n") { alertLabel(context, it, draft.allDay) }, 16f, Face.REGULAR, Ui.colors.secondary).apply { gravity = Gravity.END })
         }
-        if (!draft.busy) group.row(context.getString(R.string.show_as), R.drawable.ic_busy, context.text(context.getString(R.string.free), 17f, Face.REGULAR, Ui.colors.secondary))
+        busyRow(group)
         body.addView(group.view, spaced())
 
         if (details.guests.isNotEmpty()) {
@@ -128,8 +166,9 @@ class EventSheet(private val shell: Shell, private val details: EventDetails) {
     private fun colorRow(group: Group) {
         var saved = details.draft.color
         lateinit var picker: ColorPicker
-        fun paint(color: Int?) {
-            bar.background = rounded((color ?: details.calendar.color) or 0xFF000000.toInt(), 3f)
+        fun paint(picked: Int?) {
+            color = (picked ?: details.calendar.color) or 0xFF000000.toInt()
+            showTop()
         }
         fun save(color: Int?, scope: Scope) {
             val context = context.applicationContext
@@ -161,16 +200,48 @@ class EventSheet(private val shell: Shell, private val details: EventDetails) {
         picker.addTo(group)
     }
 
-    private fun whenText(draft: Draft): String {
+    private fun arrow() = context.icon(R.drawable.ic_forward, Ui.colors.tertiary, 18).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = 6.dp }
+
+    private fun busyRow(group: Group) {
+        val shown = context.text(context.getString(if (details.draft.busy) R.string.busy else R.string.free), 17f, Face.REGULAR, Ui.colors.secondary)
+        if (!details.editable) {
+            group.row(context.getString(R.string.show_as), R.drawable.ic_busy, shown)
+            return
+        }
+        var saved = details.draft.busy
+        fun save(busy: Boolean, scope: Scope) {
+            val context = context.applicationContext
+            shell.store.fetch({ EventEditor(context).update(details, details.draft.copy(busy = busy), scope) }) {
+                it.exceptionOrNull()?.let { error -> return@fetch shell.failed(error) }
+                saved = busy
+                shown.setText(if (busy) R.string.busy else R.string.free)
+                shell.store.invalidate()
+                if (details.recurring) sheet.dismiss() // What is shown here may now be an event of its own.
+            }
+        }
+        group.row(context.getString(R.string.show_as), R.drawable.ic_busy, context.line {
+            addView(shown)
+            addView(arrow())
+        }) { row ->
+            Popover(shell, shown, listOf(true, false).map { busy ->
+                MenuItem(context.getString(if (busy) R.string.busy else R.string.free), checked = busy == saved) {
+                    if (busy != saved) if (details.recurring) EditorSheet.chooseScope(shell, row) { save(busy, it) } else save(busy, Scope.FUTURE)
+                }
+            }).open()
+        }
+    }
+
+    /** The day, and the time on it. */
+    private fun whenText(draft: Draft): Pair<String, String> {
         val event = Event(details.id, draft.title, draft.begin, draft.end, draft.allDay, 0)
         val first = event.firstDay(zone)
         val last = event.lastDay(zone)
         val labels = com.ioswidgets.calendar.Labels(context, zone)
         return when {
-            draft.allDay && first == last -> "${FULL.format(first)}\n${context.getString(R.string.all_day)}"
-            draft.allDay -> "${MEDIUM.format(first)} – ${MEDIUM.format(last)}\n${context.getString(R.string.all_day)}"
-            first == last -> "${FULL.format(first)}\n${labels.timeRange(event, first)}"
-            else -> "${MEDIUM.format(first)}, ${labels.tight(draft.begin)} –\n${MEDIUM.format(last)}, ${labels.tight(draft.end)}"
+            draft.allDay && first == last -> FULL.format(first) to context.getString(R.string.all_day)
+            draft.allDay -> "${MEDIUM.format(first)} – ${MEDIUM.format(last)}" to context.getString(R.string.all_day)
+            first == last -> FULL.format(first) to labels.timeRange(event, first)
+            else -> "${MEDIUM.format(first)} – ${MEDIUM.format(last)}" to "${labels.tight(draft.begin)} – ${labels.tight(draft.end)}"
         }
     }
 

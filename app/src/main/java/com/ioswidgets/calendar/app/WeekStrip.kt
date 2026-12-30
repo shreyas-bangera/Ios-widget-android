@@ -95,11 +95,7 @@ class WeekStrip(context: Context, private val weekStart: DayOfWeek) : View(conte
         } else {
             lerp(week * width + 6.5f * column, (week + 1) * width + .5f * column, turn)
         }
-        val left = base.plusDays(floor(at).toLong())
-        val right = left.plusDays(1)
-        val between = at - floor(at)
-        fun tone(day: LocalDate) = if (day == today) Ui.colors.red else Ui.colors.label
-        fill.color = Palette.blend(tone(left), tone(right), between)
+        fill.color = Ui.colors.tint
         val y = MonthView.STRIP_NUMBER
         canvas.drawCircle(circle - scroll, y, MonthView.CIRCLE, fill)
 
@@ -111,12 +107,12 @@ class WeekStrip(context: Context, private val weekStart: DayOfWeek) : View(conte
                 val offset = page * 7 + c
                 val day = base.plusDays(offset.toLong())
                 val plain = when {
-                    day == today -> Ui.colors.red
+                    day == today -> Ui.colors.tint
                     day.dayOfWeek >= DayOfWeek.SATURDAY -> Ui.colors.secondary
                     else -> Ui.colors.label
                 }
                 val covered = 1 - ramp(abs(circle - scroll - x), 6f.dp, 22f.dp)
-                number.color = Palette.blend(plain, if (day == today) 0xFFFFFFFF.toInt() else Ui.colors.inverse, covered)
+                number.color = Palette.blend(plain, Ui.colors.onTint, covered)
                 canvas.drawText(digits[day.dayOfMonth], x, number.centered(y), number)
             }
         }

@@ -77,7 +77,7 @@ class TimelineView(context: Context, private val store: EventStore) : View(conte
     private val detail = Ui.text(Face.REGULAR, 11.5f)
     private val nowText = Ui.text(Face.SEMIBOLD, 11f, 0xFFFFFFFF.toInt(), Paint.Align.CENTER)
     private val line = Ui.stroke(Ui.colors.line, .6f)
-    private val nowLine = Ui.stroke(Ui.colors.red, 1.6f)
+    private val nowLine = Ui.stroke(Ui.colors.tint, 1.6f)
     private val fill = Ui.fill(0)
     private val background = Ui.fill(Ui.colors.background)
     private val hatch = Hatch()
@@ -287,7 +287,7 @@ class TimelineView(context: Context, private val store: EventStore) : View(conte
     }
 
     private fun drawHeadline(canvas: Canvas, day: LocalDate, x: Float, today: LocalDate, style: TextStyle) {
-        headline.color = if (day == today) Ui.colors.red else Ui.colors.label
+        headline.color = if (day == today) Ui.colors.tint else Ui.colors.label
         val name = day.dayOfWeek.getDisplayName(style, locale)
         val narrow = columns > 1
         val text = if (narrow) "$name – ${day.dayOfMonth}" else "$name – ${LONG_DATE.withLocale(locale).format(day)}"
@@ -439,7 +439,7 @@ class TimelineView(context: Context, private val store: EventStore) : View(conte
         val left = maxOf(gutter, x)
         val right = minOf(width.toFloat(), x + columnWidth())
         if (right > left) canvas.drawLine(left, y, right, y, nowLine)
-        fill.color = Ui.colors.red
+        fill.color = Ui.colors.tint
         val text = labels.clock(LocalTime.of(minutes / 60, minutes % 60)).let { full ->
             labels.periodMarkers.fold(full) { text, marker -> text.replace(marker, "") }.trim()
         }

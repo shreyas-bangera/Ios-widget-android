@@ -52,6 +52,9 @@ interface Shell {
     fun launch(intent: Intent)
     fun requestAccess()
     fun restyled()
+
+    /** Lets the user pick a picture. Nothing happens when they change their mind. */
+    fun pickPhoto(then: (android.net.Uri) -> Unit)
 }
 
 /** Something on top of the screens that the back gesture closes. */
@@ -94,7 +97,8 @@ class Sheet(
         panel.isClickable = true
 
         closeButton = context.roundButton(null, R.drawable.ic_close, R.string.close) { close() }
-        header.setPadding(16.dp, 14.dp, 16.dp, 10.dp)
+        header.setPadding(16.dp, 0, 16.dp, 10.dp)
+        panel.addView(View(context).apply { background = rounded(Ui.colors.tertiary, 2.5f) }, LinearLayout.LayoutParams(36.dp, 5.dp).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = 8.dp; bottomMargin = 7.dp })
         header.addView(closeButton, LayoutParams(44.dp, 44.dp, Gravity.START))
         header.addView(centre, LayoutParams(centre.layoutParams?.width ?: WRAP, 44.dp, Gravity.CENTER))
         confirm?.let { header.addView(it, LayoutParams(it.layoutParams?.width ?: 44.dp, 44.dp, Gravity.END)) }

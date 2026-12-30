@@ -28,7 +28,12 @@ class Prefs(context: Context) {
         get() = store.getInt("week_start", 0).takeIf { it != 0 }?.let(DayOfWeek::of)
         set(value) = store.edit().putInt("week_start", value?.value ?: 0).apply()
 
-    var monthStyle: Int by int("month_style", 2)
+    var accent: Accent
+        get() = store.getString("accent", null)?.let { name -> Accent.entries.find { it.name == name } } ?: Accent.RED
+        set(value) = store.edit().putString("accent", value.name).apply()
+
+    /** List, unless another has been chosen since it became the main look. */
+    var monthStyle: Int by int("month_view", 3)
     var dayStyle: Int by int("day_style", 0)
     var hourHeight: Int by int("hour_height", 60)
 

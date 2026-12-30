@@ -11,11 +11,17 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import com.ioswidgets.calendar.Accent
+import com.ioswidgets.calendar.Cover
 import com.ioswidgets.calendar.FakeCalendar
+import com.ioswidgets.calendar.Kind
+import com.ioswidgets.calendar.Look
+import com.ioswidgets.calendar.Looks
 import com.ioswidgets.calendar.Prefs
 import com.ioswidgets.calendar.R
 import com.ioswidgets.calendar.Reminders
 import com.ioswidgets.calendar.SampleData
+import com.ioswidgets.calendar.Scene
 import com.ioswidgets.calendar.WidgetView
 import com.ioswidgets.calendar.app.CalendarActivity.Level
 import org.junit.After
@@ -124,6 +130,119 @@ class ScreensTest {
         activity.onBackPressed()
         settle()
         assertEquals(Level.MONTH, activity.level)
+    }
+
+    /** A few ordinary days, with three things on today. */
+    private fun fill() {
+        connect()
+        calendar.db.execSQL("DELETE FROM instances")
+        fun add(id: Int, title: String, day: LocalDate, time: String?, color: Long, place: String = "") {
+            val begin = if (time == null) day.toEpochDay() * 86_400_000 else SampleData.millis(day, time, zone)
+            val end = begin + if (time == null) 86_400_000 else 3_600_000
+            calendar.db.execSQL("INSERT INTO instances VALUES ($id, 1, ?, $begin, $end, ${if (time == null) 1 else 0}, ${color.toInt()}, '$place', '', 1, 1, NULL)", arrayOf(title))
+        }
+        add(9, "New Year's Eve", today, null, 0xFFB79CFF)
+        add(11, "Gym", today, "18:00", 0xFF5CD68A)
+        add(12, "Dinner", today, "20:30", 0xFFFFA37A, "Blue Door")
+        val first = today.withDayOfMonth(1)
+        add(13, "Dentist", first.plusDays(6), "10:00", 0xFFB79CFF)
+        add(14, "Coffee", first.plusDays(7), "10:00", 0xFF5CD68A)
+        add(15, "Flight to Goa", first.plusDays(12), "10:00", 0xFFFFA37A)
+    }
+
+    private fun everyLook(name: String) {
+        fill()
+        val activity = open()
+        waitUntil("the events") { activity.store.on(today).size == 3 }
+        settle()
+        shoot("new_${name}_month", activity)
+        for ((kind, scene) in listOf(Kind.FIREWORKS to Cover.Auto, Kind.GYM to Cover.Auto, Kind.FOOD to Cover.None)) {
+            Looks(app).set(9, Look(kind, scene))
+            calendar.db.execSQL("DELETE FROM events")
+            val begin = today.toEpochDay() * 86_400_000
+            calendar.db.execSQL(
+                "INSERT INTO events VALUES (9, 1, ?, '', 'Special day', $begin, ${begin + 86_400_000}, NULL, 1, NULL, 'UTC', 1, ${0xFFB79CFF.toInt()}, 0, 'me@example.com', 0, NULL)",
+                arrayOf("New Year's Eve"),
+            )
+            activity.open(holiday())
+            waitUntil("the event") { activity.shows("New Year's Eve") }
+            repeat(4) { settle() }
+            shoot("new_${name}_event_${kind.name.lowercase()}", activity)
+            if (kind == Kind.FIREWORKS) {
+                activity.tap(R.string.image, text = true)
+                repeat(4) { settle() }
+                shoot("new_${name}_images", activity)
+                activity.tap(R.string.image, text = true)
+                activity.tap(R.string.icon, text = true)
+                shoot("new_${name}_icons", activity)
+            }
+            activity.onBackPressed()
+            settle()
+        }
+        activity.tap(R.string.calendars)
+        activity.tap(R.string.accent_color, text = true)
+        activity.views().last { it is android.widget.ScrollView && it.isShown }.scrollTo(0, 900)
+        shoot("new_${name}_settings", activity)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w411dp-h891dp-night-xxhdpi") fun `the new look in the dark`() = everyLook("dark")
+
+    @Test @Config(sdk = [34]) fun `the new look in the light`() = everyLook("light")
+
+    @Test fun `the arrows and a sideways swipe turn the month`() {
+        fill()
+        val activity = open()
+        val start = activity.month.month
+        for ((by, expected) in listOf(1 to 1, 1 to 2, -1 to 1)) {
+            activity.month.turn(by)
+            settle()
+            assertEquals(start + expected, activity.month.month)
+            assertEquals(start + expected, monthIndex(activity.month.selected))
+        }
+        activity.month.onDrag(300f, 0f, true)
+        activity.month.onRelease(3000f, 0f, true)
+        activity.month.turn(-1) // Before the first turn has finished.
+        settle()
+        assertEquals(start - 1, activity.month.month)
+        activity.goTo(today.plusMonths(7))
+        settle()
+        assertEquals(monthIndex(today.plusMonths(7)), activity.month.month)
+    }
+
+    @Test fun `a second tap on a day opens it`() {
+        fill()
+        val activity = open()
+        val other = if (today.dayOfMonth == 1) today.plusDays(1) else today.withDayOfMonth(1)
+        activity.month.onDay(other)
+        settle()
+        assertEquals(Level.MONTH, activity.level)
+        activity.month.onDay(other)
+        settle()
+        assertEquals(Level.DAY, activity.level)
+        assertEquals(other, activity.day.day)
+    }
+
+    @Test fun `the accent is red until another is chosen`() {
+        connect()
+        open()
+        assertEquals(Accent.RED.tone.light, Ui.colors.tint)
+        val activity = open()
+        activity.tap(R.string.calendars)
+        activity.tap(R.string.accent_color, text = true)
+        activity.tap(R.string.lavender)
+        assertEquals(Accent.LAVENDER, Prefs(app).accent)
+        open()
+        assertEquals(Accent.LAVENDER.tone.light, Ui.colors.tint)
+    }
+
+    @Test fun `a picture and an icon stay with their event`() {
+        val activity = openHoliday()
+        activity.tap(R.string.image, text = true)
+        activity.tap(R.string.beach)
+        activity.tap(R.string.icon, text = true)
+        activity.tap(R.string.coffee)
+        assertEquals(Look(Kind.COFFEE, Cover.Picture(Scene.BEACH)), Looks(app).of(9))
+        assertEquals("Nothing in the calendar itself changes", 0, calendar.updated.count { it.first == "events" })
     }
 
     @Test fun `asks for access before anything else`() {

@@ -93,7 +93,7 @@ fun Context.roundButton(source: Backdrop?, icon: Int, label: Int, action: () -> 
 /** The same in one solid colour, for the action that finishes a sheet. */
 fun Context.solidButton(fill: Int, icon: Int, label: Int, action: () -> Unit): FrameLayout = FrameLayout(this).also {
     it.background = pressable(fill, 24f)
-    it.asButton(icon, label, 0xFFFFFFFF.toInt(), action)
+    it.asButton(icon, label, Palette.on(fill), action)
 }
 
 private fun FrameLayout.asButton(icon: Int, label: Int, color: Int, action: () -> Unit) {
@@ -282,6 +282,7 @@ class Expander(context: Context, content: View) : FrameLayout(context) {
     private val child = content
     var open = false
         private set
+    var onOpen: (Boolean) -> Unit = {}
     private val grow = Spring(epsilon = .003f, response = .36f, damping = .9f) {
         child.alpha = it.coerceIn(0f, 1f)
         visibility = if (it <= 0f) GONE else VISIBLE
@@ -299,6 +300,7 @@ class Expander(context: Context, content: View) : FrameLayout(context) {
     fun set(value: Boolean, animate: Boolean = true) {
         if (value == open) return
         open = value
+        onOpen(value)
         if (value) visibility = VISIBLE
         val to = if (value) 1f else 0f
         if (animate) grow.animateTo(to) else grow.snapTo(to)
@@ -312,7 +314,7 @@ class Expander(context: Context, content: View) : FrameLayout(context) {
 
 /** Rounded groups of rows, as in iOS settings and forms. */
 class Group(private val context: Context) {
-    val view = context.column { background = rounded(Ui.colors.group, 24f); clipToOutline = true }
+    val view = context.column { background = rounded(Ui.colors.group, 24f).apply { setStroke(maxOf(1, .8f.dp.toInt()), Ui.colors.groupEdge) }; clipToOutline = true }
     private var indent = 16
 
     fun divider(inset: Int = indent) {
@@ -345,6 +347,17 @@ class Group(private val context: Context) {
         }
         add(row, if (icon != 0) 52 else 16)
         return row
+    }
+
+    /** A row that opens [content] below itself. */
+    fun opener(label: Int, icon: Int, value: View, content: Expander, tap: () -> Unit) {
+        val arrow = context.icon(com.ioswidgets.calendar.R.drawable.ic_forward, Ui.colors.tertiary, 18).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = 6.dp }
+        content.onOpen = { arrow.animate().rotation(if (it) 90f else 0f).setDuration(240).start() }
+        row(context.getString(label), icon, context.line {
+            addView(value, LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(arrow)
+        }) { tap() }
+        add(content, divided = false)
     }
 }
 

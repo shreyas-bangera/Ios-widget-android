@@ -9,6 +9,7 @@ import android.os.Build
 import android.text.TextPaint
 import android.view.HapticFeedbackConstants
 import android.view.View
+import com.ioswidgets.calendar.Accent
 import com.ioswidgets.calendar.Face
 import com.ioswidgets.calendar.Painter
 import com.ioswidgets.calendar.Palette
@@ -19,7 +20,7 @@ val Int.dp: Int get() = (this * Ui.density + .5f).toInt()
 val Float.dp: Float get() = this * Ui.density
 
 /** Colours for one appearance. */
-class Colors(val dark: Boolean) {
+class Colors(val dark: Boolean, accent: Accent = Accent.RED) {
     private fun pick(light: Long, dark: Long) = (if (this.dark) dark else light).toInt()
 
     val background = pick(0xFFFFFFFF, 0xFF000000)
@@ -29,11 +30,15 @@ class Colors(val dark: Boolean) {
     val tertiary = pick(0xFFAEAEB4, 0xFF636368)
     val line = pick(0xFFD9D9DE, 0xFF38383B)
     val red = pick(0xFFFF383C, 0xFFFF4245)
+    /** The accent chosen in Settings, and what is written on it. */
+    val tint = if (dark) accent.tone.dark else accent.tone.light
+    val onTint = Palette.on(tint)
     val blue = pick(0xFF0088FF, 0xFF0091FF)
     val green = pick(0xFF34C759, 0xFF30D158)
-    val sheet = pick(0xFFF2F2F7, 0xFF1C1C1E)
-    val group = pick(0xFFFFFFFF, 0xFF2C2C2E)
-    val field = pick(0xFFEDEDF1, 0xFF3E3E42)
+    val sheet = pick(0xFFF2F2F7, 0xFF16161A)
+    val group = pick(0xFFFFFFFF, 0xFF242428)
+    val groupEdge = pick(0x00000000, 0x14FFFFFF)
+    val field = pick(0xFFEDEDF1, 0xFF38383E)
     val thumb = pick(0xFFFFFFFF, 0xFF6C6C72)
     val pressed = pick(0x14000000, 0x1FFFFFFF)
 
@@ -43,6 +48,13 @@ class Colors(val dark: Boolean) {
     val glassEdge = pick(0x1F000000, 0x40FFFFFF)
 
     fun fill(event: Int) = if (dark) Palette.blend(background, event, .62f) else Palette.blend(background, event, .24f)
+    /** The quiet card behind an event in a list, and the line around it. */
+    fun card(event: Int) = Palette.blend(background, event, if (dark) .2f else .13f)
+    fun cardEdge(event: Int) = Palette.blend(background, event, if (dark) .36f else .26f)
+
+    /** The square an event's icon sits on: white has to show up on it. */
+    fun tile(event: Int) = Palette.blend(event, Color.BLACK, if (Color.luminance(event) > .55f) .22f else .06f)
+
     fun onFill(event: Int) = if (dark) Palette.blend(event, Color.WHITE, .86f) else Palette.blend(event, Color.BLACK, .58f)
     fun accent(event: Int) = if (dark) Palette.blend(event, Color.WHITE, .25f) else event or 0xFF000000.toInt()
 
@@ -64,7 +76,7 @@ object Ui {
         density = context.resources.displayMetrics.density
         fontScale = context.resources.configuration.fontScale.coerceIn(.9f, 1.3f)
         val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        colors = Colors(night == Configuration.UI_MODE_NIGHT_YES)
+        colors = Colors(night == Configuration.UI_MODE_NIGHT_YES, Prefs(context).accent)
     }
 
     /** Text size that follows the system font size, within what the layouts can take. */

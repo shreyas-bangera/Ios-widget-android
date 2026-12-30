@@ -5,6 +5,23 @@ import kotlin.math.abs
 
 enum class Theme { SYSTEM, LIGHT, DARK }
 
+/** The colour of today, the chosen day and the main buttons. */
+enum class Accent(val label: Int, light: Long, dark: Long) {
+    RED(R.string.red, 0xFFFF383C, 0xFFFF4245),
+    ORANGE(R.string.orange, 0xFFFF8D28, 0xFFFF9230),
+    YELLOW(R.string.yellow, 0xFFF2B600, 0xFFFFD600),
+    GREEN(R.string.green, 0xFF2DB24F, 0xFF30D158),
+    TEAL(R.string.teal, 0xFF00B3BE, 0xFF00D2E0),
+    BLUE(R.string.blue, 0xFF0088FF, 0xFF0091FF),
+    INDIGO(R.string.indigo, 0xFF6155F5, 0xFF6D7CFF),
+    LAVENDER(R.string.lavender, 0xFF9A6BF5, 0xFFB99AFF),
+    PINK(R.string.pink, 0xFFFF2D55, 0xFFFF375F),
+    BROWN(R.string.brown, 0xFFA2795B, 0xFFC19A7B),
+    GREY(R.string.grey, 0xFF75757B, 0xFFA8A8B0);
+
+    val tone = Tone(light.toInt(), dark.toInt())
+}
+
 /** A colour with a value for each appearance. */
 data class Tone(val light: Int, val dark: Int)
 
@@ -59,6 +76,9 @@ object Palette {
 
     private fun tone(light: Long, dark: Long) = Tone(light.toInt(), dark.toInt())
     private fun opaque(color: Int) = color or 0xFF000000.toInt()
+
+    /** Black or white, whichever reads better on [color]. */
+    fun on(color: Int) = if (Color.luminance(color) > .36f) Color.BLACK else Color.WHITE
 
     /** [amount] of 0 gives [from], 1 gives [to]. The result is opaque. */
     fun blend(from: Int, to: Int, amount: Float): Int {

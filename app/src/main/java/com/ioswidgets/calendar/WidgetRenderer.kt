@@ -27,6 +27,7 @@ class WidgetRenderer(
     private val weekStart: DayOfWeek = DayOfWeek.MONDAY,
 ) {
     private val painter = Painter(context, theme)
+    private val accent = Prefs(context).accent.let { if (it == Accent.RED) Palette.red else it.tone }
     private val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
 
     /** Large widget: date header, week strip, then as many events as fit. */
@@ -140,7 +141,7 @@ class WidgetRenderer(
         val width = size.width - UPNEXT_SIDES
         painter.tint(views, android.R.id.background, Palette.card)
         painter.text(
-            views, R.id.weekday, labels.weekday(today).uppercase(), Face.SEMIBOLD, 11.5f, Palette.red, width, .01f,
+            views, R.id.weekday, labels.weekday(today).uppercase(), Face.SEMIBOLD, 11.5f, accent, width, .01f,
         )
         painter.text(views, R.id.day_number, labels.number(today), Face.DISPLAY, 34f, Palette.number)
         views.setOnClickPendingIntent(R.id.root, openDay(today))

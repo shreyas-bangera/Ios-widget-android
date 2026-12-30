@@ -20,6 +20,7 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 enum class MonthStyle(val rowHeight: Float) { COMPACT(66f), STACKED(86f), DETAILS(114f), LIST(50f) }
 
@@ -50,6 +51,9 @@ class MonthView(context: Context, private val store: EventStore, private val wee
     // The first visible month, and how far its top edge is above the grid.
     private var anchor = month
     private var offset = 0f
+
+    /** In list style months also turn sideways: how far, in months from [anchor]. */
+    private val slide = Spring(epsilon = .0008f, response = .38f, damping = .95f) { invalidate() }
 
     private var travelled = 0f
     private val glide = Spring(epsilon = .4f, response = .42f) { value ->
@@ -82,6 +86,8 @@ class MonthView(context: Context, private val store: EventStore, private val wee
     private val more = Ui.text(Face.MEDIUM, 10.5f, Ui.colors.secondary, Paint.Align.CENTER)
     private val line = Ui.stroke(Ui.colors.line, .6f)
     private val fill = Ui.fill(0)
+    private val ring = Ui.stroke(0, 1.8f)
+    private val arrow = Ui.stroke(0, 2.4f).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val background = Ui.fill(Ui.colors.background)
     private val hatch = Hatch()
     private val rect = RectF()
@@ -156,6 +162,7 @@ class MonthView(context: Context, private val store: EventStore, private val wee
 
     fun setStyle(next: MonthStyle, animate: Boolean) {
         if (next == style) return
+        endSlide()
         previousStyle = style
         style = next
         if (animate) {
@@ -175,6 +182,7 @@ class MonthView(context: Context, private val store: EventStore, private val wee
 
     fun show(index: Int) {
         glide.stop()
+        slide.snapTo(0f)
         anchor = index
         rest()
         named()
@@ -183,7 +191,38 @@ class MonthView(context: Context, private val store: EventStore, private val wee
         invalidate()
     }
 
+    /** Shows the month before or after, as the arrows beside the title do. */
+    fun turn(by: Int) {
+        tick()
+        animateTo(month + by)
+    }
+
+    /** Counts a turn that is still moving as done, without a jump on screen. */
+    private fun endSlide() {
+        val months = slide.target.roundToInt()
+        if (months == 0) return
+        val left = slide.value - months
+        anchor += months
+        slide.snapTo(left)
+    }
+
+    private fun slideTo(index: Int, velocity: Float = 0f) {
+        endSlide()
+        glide.stop()
+        rest()
+        if (abs(index - anchor) > 1) {
+            anchor = if (index > anchor) index - 1 else index + 1
+            slide.snapTo(0f)
+        }
+        slide.animateTo((index - anchor).toFloat(), velocity) {
+            endSlide()
+            slide.snapTo(0f)
+        }
+        enter(index)
+    }
+
     fun animateTo(index: Int) {
+        if (style == MonthStyle.LIST) return slideTo(index)
         // From far away, start a few months short: the motion reads the same without racing past years.
         if (abs(index - anchor) > 4) {
             anchor = if (index > anchor) index - 3 else index + 3
@@ -221,6 +260,10 @@ class MonthView(context: Context, private val store: EventStore, private val wee
 
     private fun named() {
         val now = if (heightOf(anchor) - offset > rowHeight * 1.5f) anchor else anchor + 1
+        enter(now)
+    }
+
+    private fun enter(now: Int) {
         if (now == month && shownTitle.isNotEmpty()) return
         month = now
         oldTitle = shownTitle
@@ -234,6 +277,8 @@ class MonthView(context: Context, private val store: EventStore, private val wee
     /** Puts [day]'s month at rest and marks its week as the one that opens into the day view. */
     fun prepareSplit(day: LocalDate) {
         val index = monthIndex(day)
+        endSlide()
+        slide.snapTo(0f)
         val visible = rowTop(index, rowOf(day))
         if (visible < gridTop - rowHeight || visible > height) show(index)
         selected = day
@@ -278,7 +323,16 @@ class MonthView(context: Context, private val store: EventStore, private val wee
         canvas.clipRect(0f, clip, width.toFloat(), bottom)
         var y = gridTop - offset
         var index = anchor
-        while (y < bottom) {
+        val across = slide.value
+        if (across != 0f) {
+            val first = kotlin.math.floor(across).toInt()
+            for (page in first..first + 1) {
+                canvas.save()
+                canvas.translate((page - across) * width, 0f)
+                drawMonth(canvas, anchor + page, y, up, down)
+                canvas.restore()
+            }
+        } else while (y < bottom) {
             drawMonth(canvas, index, y, up, down)
             y += heightOf(index)
             index++
@@ -295,16 +349,37 @@ class MonthView(context: Context, private val store: EventStore, private val wee
         if (fade > 0) {
             val turn = retitle.value.coerceIn(0f, 1f)
             title.color = Ui.colors.label.alpha(fade * turn)
-            canvas.drawText(shownTitle, MARGIN, base + (1 - turn) * 10f.dp, title)
+            write(canvas, shownTitle, base + (1 - turn) * 10f.dp)
             if (turn < 1) {
                 title.color = Ui.colors.label.alpha(fade * (1 - turn))
-                canvas.drawText(oldTitle, MARGIN, base - turn * 10f.dp, title)
+                write(canvas, oldTitle, base - turn * 10f.dp)
             }
+            drawArrows(canvas, fade)
         }
         val column = width / 7f
         for (i in 0..6) {
             letter.color = if (weekStart.plus(i.toLong()) >= DayOfWeek.SATURDAY) Ui.colors.secondary else Ui.colors.label
             canvas.drawText(letters[i], (i + .5f) * column, letter.centered(gridTop - lift - LETTERS / 2), letter)
+        }
+    }
+
+    /** Long names shrink rather than run into the arrows. */
+    private fun write(canvas: Canvas, name: String, y: Float) {
+        val room = width - MARGIN - ARROWS - 8f.dp
+        val size = title.textSize
+        title.textSize = size * minOf(1f, room / title.measureText(name))
+        canvas.drawText(name, MARGIN, y, title)
+        title.textSize = size
+    }
+
+    private fun drawArrows(canvas: Canvas, alpha: Float) {
+        arrow.color = Ui.colors.label.alpha(alpha)
+        val y = insetTop + BAR + TITLE / 2 - 2f.dp
+        for (way in listOf(-1, 1)) {
+            val x = width - ARROWS + ARROWS * (if (way < 0) .28f else .74f)
+            val w = 4.2f.dp * way
+            canvas.drawLine(x - w, y - 8f.dp, x + w, y, arrow)
+            canvas.drawLine(x + w, y, x - w, y + 8f.dp, arrow)
         }
     }
 
@@ -318,7 +393,7 @@ class MonthView(context: Context, private val store: EventStore, private val wee
 
         val shift = if (split > 0 && index > splitMonth) down else up
         val nameY = top + labelHeight / 2 + shift
-        name.color = (if (current) Ui.colors.red else Ui.colors.label).alpha(1 - split * 2)
+        name.color = (if (current) Ui.colors.tint else Ui.colors.label).alpha(1 - split * 2)
         val short = first.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale)
         canvas.drawText(short, (lead + .5f) * column, name.centered(nameY), name)
 
@@ -329,8 +404,10 @@ class MonthView(context: Context, private val store: EventStore, private val wee
             if (y + rowHeight < gridTop - TITLE || y > height) continue
             val from = if (row == 0) lead else 0
             val to = minOf(6, lead + length - 1 - row * 7)
-            line.color = Ui.colors.line.alpha(1 - split)
-            canvas.drawLine(from * column, y, (to + 1) * column, y, line)
+            if (style != MonthStyle.LIST) { // The list style is quieter: dates and dots alone.
+                line.color = Ui.colors.line.alpha(1 - split)
+                canvas.drawLine(from * column, y, (to + 1) * column, y, line)
+            }
             val picked = selected.month == first.month && selected.year == first.year
             for (c in from..to) {
                 val day = row * 7 + c - lead + 1
@@ -354,15 +431,16 @@ class MonthView(context: Context, private val store: EventStore, private val wee
     )
 
     private fun drawNumber(canvas: Canvas, day: Int, isToday: Boolean, isSelected: Boolean, weekend: Boolean, x: Float, y: Float) {
-        // In the day view's strip only the chosen day has a circle; today is just red.
-        val plain = if (isToday && !isSelected) split else 0f
-        if (isToday || isSelected) {
-            fill.color = (if (isToday) Ui.colors.red else Ui.colors.label).alpha(1 - plain)
-            canvas.drawCircle(x, y, CIRCLE * if (isSelected) pop.value else 1f, fill)
+        if (isSelected) {
+            fill.color = Ui.colors.tint
+            canvas.drawCircle(x, y, CIRCLE * pop.value, fill)
+        } else if (isToday) { // The ring goes on the way to the day view, whose strip has none.
+            ring.color = Ui.colors.tint.alpha(1 - split)
+            canvas.drawCircle(x, y, CIRCLE - .9f.dp, ring)
         }
         number.color = when {
-            isToday -> Palette.blend(0xFFFFFFFF.toInt(), Ui.colors.red, plain)
-            isSelected -> Ui.colors.inverse
+            isSelected -> Ui.colors.onTint
+            isToday -> Ui.colors.tint
             weekend -> Ui.colors.secondary
             else -> Ui.colors.label
         }
@@ -449,10 +527,27 @@ class MonthView(context: Context, private val store: EventStore, private val wee
     }
 
     override fun onTouch(): Boolean = glide.running.also { glide.stop() }
-    override fun canDrag(horizontal: Boolean) = !horizontal
-    override fun onDrag(dx: Float, dy: Float, horizontal: Boolean) = scrollBy(-dy)
+    override fun canDrag(horizontal: Boolean) = !horizontal || style == MonthStyle.LIST
+
+    override fun onDrag(dx: Float, dy: Float, horizontal: Boolean) {
+        if (horizontal) {
+            endSlide()
+            rest()
+            slide.snapTo((slide.value - dx / width).coerceIn(-1f, 1f))
+        } else {
+            scrollBy(-dy)
+        }
+    }
 
     override fun onRelease(vx: Float, vy: Float, horizontal: Boolean) {
+        if (horizontal) {
+            val way = when {
+                vx < -FLICK -> 1
+                vx > FLICK -> -1
+                else -> (slide.value - project(vx) / width).roundToInt().coerceIn(-1, 1)
+            }
+            return slideTo(anchor + way, -vx / width)
+        }
         // Land on whichever month start is nearest to where the throw was heading.
         val reach = offset - project(vy)
         var target = anchor
@@ -478,6 +573,7 @@ class MonthView(context: Context, private val store: EventStore, private val wee
     }
 
     override fun onTap(x: Float, y: Float) {
+        if (y in insetTop + BAR..insetTop + BAR + TITLE && x > width - ARROWS) return turn(if (x > width - ARROWS / 2) 1 else -1)
         dayAt(x, y)?.let {
             tick()
             onDay(it)
@@ -501,6 +597,9 @@ class MonthView(context: Context, private val store: EventStore, private val wee
         val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
         val column = width / 7f
         val out = ArrayList<VirtualNodes.Node>()
+        val upper = insetTop + BAR
+        out += VirtualNodes.Node(RectF(width - ARROWS, upper, width - ARROWS / 2, upper + TITLE), resources.getString(R.string.previous_month)) { turn(-1) }
+        out += VirtualNodes.Node(RectF(width - ARROWS / 2, upper, width.toFloat(), upper + TITLE), resources.getString(R.string.next_month)) { turn(1) }
         for (index in anchor..anchor + 2) {
             val first = monthStart(index)
             for (d in 1..first.lengthOfMonth()) {
@@ -525,6 +624,7 @@ class MonthView(context: Context, private val store: EventStore, private val wee
         val TITLE get() = 52f.dp
         val LETTERS get() = 22f.dp
         val MARGIN get() = 18f.dp
+        private val ARROWS get() = 104f.dp
         val CIRCLE get() = 18f.dp
         val ROW_NUMBER get() = 24f.dp
 

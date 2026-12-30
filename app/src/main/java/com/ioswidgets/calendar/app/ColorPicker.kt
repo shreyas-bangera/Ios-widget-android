@@ -15,18 +15,21 @@ import com.ioswidgets.calendar.R
 /** A form row naming the event's colour, which opens a grid of the colours on offer. */
 class ColorPicker(
     private val context: Context,
-    private val calendarColor: Int,
+    /** The colour to fall back on, or null when one of [colors] always has to be picked. */
+    private val fallback: Int?,
     private val colors: List<EventColor>,
     /** Null follows the calendar. */
     private var picked: Int?,
+    private val label: Int = R.string.color,
     private val onPick: (Int?) -> Unit,
 ) {
+    private val calendarColor = fallback ?: 0
     private val dot = View(context)
     private val name: TextView = context.text("", 17f, Face.REGULAR, Ui.colors.secondary).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val swatches = ArrayList<Pair<Int?, FrameLayout>>()
     val grid = Expander(context, context.column {
         setPadding(10.dp, 4.dp, 10.dp, 12.dp)
-        val choices = listOf(null) + colors
+        val choices = (if (fallback == null) emptyList() else listOf(null)) + colors
         for (row in choices.chunked(PER_ROW)) addView(context.line {
             for (choice in row) addView(swatch(choice), LinearLayout.LayoutParams(0, 50.dp, 1f))
             repeat(PER_ROW - row.size) { addView(View(context), LinearLayout.LayoutParams(0, 50.dp, 1f)) }
@@ -39,11 +42,10 @@ class ColorPicker(
 
     fun addTo(group: Group, toggle: (Expander) -> Unit = { it.toggle() }) {
         val value = context.line {
-            addView(dot, LinearLayout.LayoutParams(12.dp, 12.dp).apply { marginEnd = 8.dp })
+            addView(dot, LinearLayout.LayoutParams(20.dp, 20.dp).apply { marginEnd = 9.dp })
             addView(name)
         }
-        group.row(context.getString(R.string.color), R.drawable.ic_palette, value) { toggle(grid) }
-        group.add(grid, divided = false)
+        group.opener(label, R.drawable.ic_palette, value, grid) { toggle(grid) }
     }
 
     /** Puts the choice back after it could not be saved. */
@@ -71,7 +73,7 @@ class ColorPicker(
 
     private fun show() {
         val shown = picked ?: calendarColor
-        dot.background = rounded(shown or 0xFF000000.toInt(), 6f)
+        dot.background = rounded(shown or 0xFF000000.toInt(), 6.5f)
         name.text = picked?.let { color -> colors.find { it.color == color }?.name ?: context.getString(R.string.custom) }
             ?: context.getString(R.string.calendar_color)
         for ((color, view) in swatches) {

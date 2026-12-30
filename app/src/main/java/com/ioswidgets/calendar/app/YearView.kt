@@ -34,7 +34,7 @@ class YearView(context: Context, private val weekStart: DayOfWeek) : View(contex
     private val title = Ui.text(Face.DISPLAY_BOLD, 28f, align = Paint.Align.CENTER)
     private val name = Ui.text(Face.SEMIBOLD, 17f)
     private val digit = Ui.text(Face.MEDIUM, 9.5f, align = Paint.Align.CENTER)
-    private val dot = Ui.fill(Ui.colors.red)
+    private val dot = Ui.fill(Ui.colors.tint)
     private val locale: Locale = resources.configuration.locales[0]
     private val names = Array(12) { java.time.Month.of(it + 1).getDisplayName(TextStyle.SHORT_STANDALONE, locale) }
     private val digits = Array(32) { String.format(locale, "%d", it) }
@@ -104,7 +104,7 @@ class YearView(context: Context, private val weekStart: DayOfWeek) : View(contex
     }
 
     private fun drawYear(canvas: Canvas, year: Int, y: Float, now: LocalDate) {
-        title.color = if (year == now.year) Ui.colors.red else Ui.colors.label
+        title.color = if (year == now.year) Ui.colors.tint else Ui.colors.label
         canvas.drawText(String.format(locale, "%d", year), width / 2f, title.centered(y + titleHeight / 2 - 4f.dp), title)
         for (index in 0..11) {
             cell(year * 12 + index, box)
@@ -115,7 +115,7 @@ class YearView(context: Context, private val weekStart: DayOfWeek) : View(contex
 
     private fun drawMonth(canvas: Canvas, first: LocalDate, now: LocalDate) {
         val current = first.year == now.year && first.month == now.month
-        name.color = if (current) Ui.colors.red else Ui.colors.label
+        name.color = if (current) Ui.colors.tint else Ui.colors.label
         canvas.drawText(names[first.monthValue - 1], box.left, name.centered(box.top + 10f.dp), name)
         val column = box.width() / 7
         val line = minOf((rowHeight - 34f.dp) / 6, 18f.dp)
@@ -126,7 +126,7 @@ class YearView(context: Context, private val weekStart: DayOfWeek) : View(contex
             val y = box.top + 34f.dp + cell / 7 * line
             val isToday = current && day == now.dayOfMonth
             if (isToday) canvas.drawCircle(x, y, 8f.dp, dot)
-            digit.color = if (isToday) 0xFFFFFFFF.toInt() else Ui.colors.label
+            digit.color = if (isToday) Ui.colors.onTint else Ui.colors.label
             canvas.drawText(digits[day], x, digit.centered(y), digit)
         }
     }

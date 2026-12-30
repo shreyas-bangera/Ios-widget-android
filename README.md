@@ -3,14 +3,18 @@
 A calendar app and two home-screen widgets with the look and motion of the iOS 26 calendar, in light and dark.
 It shows the events from the Google account on your phone.
 
-![Month, day, event editor, year and list screens](docs/calendar.png)
+![Month, event page, pictures, and the light look](docs/calendar.png)
 
 ![Agenda and Up Next widgets in light and dark](docs/widgets.png)
 
 ## The calendar
 
-- **Year, month and day** open out of one another. The month can be Compact, Stacked, Details or List; the
-  day can be Single Day, Multi Day or List.
+- **Year, month and day** open out of one another. The month can be List (dates above the day's events),
+  Compact, Stacked or Details; the day can be Single Day, Multi Day or List. Swipe or use the arrows to turn the month,
+  and tap a day twice to open it.
+- **Pictures and icons** for events, picked from the title or by you, including your own photos. These stay on the phone:
+  Google Calendar has no place for them. Colours do sync.
+- **Accent colour**: red unless you choose another in the calendar button's Settings.
 - **Add and edit events**, with repeats, alerts, guests, colours, location and notes. Changes to a repeating event can apply to
   that event only or to all future ones.
 - **Reminders** sit among the events and can be completed from their notification.
@@ -67,7 +71,8 @@ versions get a plain fill.
 
 The release build is signed with your local debug key, so that it can be installed directly. Use your own key to publish it.
 
-The code uses only the Android framework, with no other libraries in the app. The screens are in
+The code uses only the Android framework, with no other libraries in the app. Event icons are from
+[Phosphor Icons](https://phosphoricons.com) (MIT, see `app/src/main/assets/licenses`). The screens are in
 `app/src/main/java/com/ioswidgets/calendar/app`; the widgets, calendar access and reminders are one folder up.
 
 To update the picker previews after a design change, replace the `preview_*.png` files in

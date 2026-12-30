@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Events
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -75,6 +76,7 @@ class CalendarActivity : Activity(), Shell {
     private lateinit var modeButton: View
     private lateinit var todayPill: View
     private lateinit var tray: GlassView
+    private lateinit var plus: View
     private lateinit var badge: TextView
     private val overlays = ArrayList<Overlay>()
     private var welcome: Welcome? = null
@@ -190,6 +192,7 @@ class CalendarActivity : Activity(), Shell {
             list.onEvent = ::open
             list.onTick = ::tickOff
         }
+        agenda.onOpenDay = { go(Level.DAY, at = it) }
         day.timeline.onEvent = ::open
         day.timeline.onCreate = { date, minute -> EditorSheet.create(this, date, LocalTime.of(minute / 60, minute % 60)) }
         day.timeline.onMoved = ::move
@@ -203,9 +206,8 @@ class CalendarActivity : Activity(), Shell {
         scene.addView(back, FrameLayout.LayoutParams(WRAP, 44.dp, Gravity.START or Gravity.TOP))
 
         actions = Capsule(this, backdrop)
-        modeButton = actions.add(R.drawable.ic_month_details, R.string.view_as) { viewMenu() }
         actions.add(R.drawable.ic_search, R.string.search) { SearchScreen(this).open() }
-        actions.add(R.drawable.ic_add, R.string.new_event) { create() }
+        modeButton = actions.add(R.drawable.ic_month_details, R.string.view_as, folds = true) { viewMenu() }
         scene.addView(actions, FrameLayout.LayoutParams(WRAP, 44.dp, Gravity.END or Gravity.TOP))
 
         todayPill = GlassView(this, backdrop, 24f).apply {
@@ -221,9 +223,9 @@ class CalendarActivity : Activity(), Shell {
         val bottom = Capsule(this, backdrop)
         bottom.add(R.drawable.ic_calendar, R.string.calendars) { CalendarsSheet(this).open() }
         val inbox = bottom.add(R.drawable.ic_inbox, R.string.inbox) { InboxSheet(this, invitations).open() } as FrameLayout
-        badge = text("", 11f, Face.SEMIBOLD, 0xFFFFFFFF.toInt()).apply {
+        badge = text("", 11f, Face.SEMIBOLD, Ui.colors.onTint).apply {
             gravity = Gravity.CENTER
-            background = rounded(Ui.colors.red, 9f)
+            background = rounded(Ui.colors.tint, 9f)
             minWidth = 18.dp
             setPadding(5.dp, 0, 5.dp, 0)
             visibility = View.GONE
@@ -231,6 +233,11 @@ class CalendarActivity : Activity(), Shell {
         inbox.addView(badge, FrameLayout.LayoutParams(WRAP, 18.dp, Gravity.TOP or Gravity.END).apply { topMargin = 5.dp; marginEnd = 3.dp })
         tray = bottom
         scene.addView(tray, FrameLayout.LayoutParams(WRAP, 48.dp, Gravity.END or Gravity.BOTTOM))
+        plus = solidButton(Ui.colors.tint, R.drawable.ic_add, R.string.new_event) { create() }.apply {
+            background = pressable(Ui.colors.tint, PLUS / 2f)
+            elevation = 8f.dp
+        }
+        scene.addView(plus, FrameLayout.LayoutParams(PLUS.dp, PLUS.dp, Gravity.END or Gravity.BOTTOM))
     }
 
     @Suppress("DEPRECATION")
@@ -284,8 +291,9 @@ class CalendarActivity : Activity(), Shell {
         (agenda.layoutParams as FrameLayout.LayoutParams).topMargin = month.shortestGrid.toInt()
         // The list hangs below the screen by as much as a longer month pushes it down.
         agenda.setPadding(0, 6.dp, 0, bottom + 72.dp + (2 * MonthStyle.LIST.rowHeight).toInt().dp)
-        for (view in listOf(back, actions, todayPill, tray)) {
-            (view.layoutParams as FrameLayout.LayoutParams).setMargins(16.dp, top + 6.dp, 16.dp, bottom + 10.dp)
+        for (view in listOf(back, actions, todayPill, tray, plus)) {
+            val low = if (view === plus) 10 - (PLUS - 48) / 2 else 10
+            (view.layoutParams as FrameLayout.LayoutParams).setMargins(16.dp, top + 6.dp, if (view === tray) (16 + PLUS + 12).dp else 16.dp, bottom + low.dp)
             view.requestLayout()
         }
         overlays.forEach { it.insetsChanged() }
@@ -329,7 +337,7 @@ class CalendarActivity : Activity(), Shell {
             split.snapTo(splitTo)
         }
         back.show(to != Level.YEAR, animate)
-        actions.showFirst(to != Level.YEAR, animate)
+        actions.unfold(to != Level.YEAR, animate)
         back.label(if (to == Level.DAY) monthLabel(at) else yearLabel(), animate)
         modeIcon()
         watchBack()
@@ -394,8 +402,9 @@ class CalendarActivity : Activity(), Shell {
     }
 
     private fun picked(date: LocalDate) {
+        val again = date == month.selected // A second tap goes into the day.
         month.select(date)
-        if (month.style == MonthStyle.LIST) fillAgenda() else go(Level.DAY, at = date)
+        if (month.style == MonthStyle.LIST && !again) fillAgenda() else go(Level.DAY, at = date)
     }
 
     private fun today() {
@@ -476,7 +485,7 @@ class CalendarActivity : Activity(), Shell {
 
     private fun modeIcon() {
         val icon = if (level == Level.DAY) DAY_STYLES.getValue(day.style).second else MONTH_STYLES.getValue(month.style).second
-        actions.icon(0, icon)
+        actions.icon(1, icon)
     }
 
     private fun viewMenu() {
@@ -688,6 +697,30 @@ class CalendarActivity : Activity(), Shell {
         notice(R.string.no_app)
     }
 
+    private var photo: ((Uri) -> Unit)? = null
+
+    override fun pickPhoto(then: (Uri) -> Unit) {
+        photo = then
+        // Neither way needs permission: the user hands over the one picture they pick.
+        val intent = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES) else Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent.setType("image/*"), PHOTO)
+        } catch (_: ActivityNotFoundException) {
+            notice(R.string.no_app)
+        }
+    }
+
+    @Deprecated("The framework has no other way to get a result")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(code, result, data)
+        if (code != PHOTO) return
+        val then = photo
+        photo = null
+        data?.data?.takeIf { result == RESULT_OK }?.let { then?.invoke(it) }
+    }
+
     override fun restyled() {
         root.postDelayed({ recreate() }, 180) // After the menu has closed.
     }
@@ -732,8 +765,10 @@ class CalendarActivity : Activity(), Shell {
     companion object {
         private const val DAY = "day"
         private const val LEVEL = "level"
+        private const val PLUS = 54
         private const val CALENDAR = 1
         private const val NOTIFY = 2
+        private const val PHOTO = 3
         private const val SET_UP = "set_up"
         private const val DAY_ONLY = "day_only"
         private const val WHOLE_DAY = "whole_day"
@@ -830,19 +865,24 @@ class BackPill(context: Context, source: Backdrop) : GlassView(context, source, 
 class Capsule(context: Context, source: Backdrop) : GlassView(context, source, 24f) {
     private val row = context.line { setPadding(5.dp, 0, 5.dp, 0) }
     private val icons = ArrayList<android.widget.ImageView>()
+    private val line = Ui.stroke(Ui.colors.label.alpha(.18f), .8f)
+
+    /** The button that goes away where it has no use. */
+    private var folding: View? = null
     private val fold = Spring(1f, epsilon = .003f, response = .34f, damping = .85f) {
-        val first = row.getChildAt(0) ?: return@Spring
-        first.layoutParams.width = (CELL.dp * it.coerceAtLeast(0f)).toInt()
-        first.alpha = ramp(it, .3f, 1f)
-        first.visibility = if (it <= 0f) INVISIBLE else VISIBLE
-        first.requestLayout()
+        val cell = folding ?: return@Spring
+        cell.layoutParams.width = (CELL.dp * it.coerceAtLeast(0f)).toInt()
+        cell.alpha = ramp(it, .3f, 1f)
+        cell.visibility = if (it <= 0f) INVISIBLE else VISIBLE
+        cell.requestLayout()
+        invalidate()
     }
 
     init {
         addView(row, LayoutParams(WRAP, MATCH))
     }
 
-    fun add(icon: Int, label: Int, action: () -> Unit): View {
+    fun add(icon: Int, label: Int, folds: Boolean = false, action: () -> Unit): View {
         val image = context.icon(icon, size = 22)
         icons += image
         val cell = FrameLayout(context).apply {
@@ -852,17 +892,27 @@ class Capsule(context: Context, source: Backdrop) : GlassView(context, source, 2
             onTap(action)
         }
         row.addView(cell, LinearLayout.LayoutParams(CELL.dp, MATCH))
+        if (folds) folding = cell
         return cell
     }
 
     fun icon(index: Int, icon: Int) = icons[index].setImageResource(icon)
 
-    fun showFirst(shown: Boolean, animate: Boolean) {
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        super.dispatchDraw(canvas)
+        for (i in 1 until row.childCount) {
+            val cell = row.getChildAt(i)
+            val x = row.left + cell.left.toFloat()
+            if (cell.width > CELL.dp / 2) canvas.drawLine(x, height * .28f, x, height * .72f, line)
+        }
+    }
+
+    fun unfold(shown: Boolean, animate: Boolean) {
         val target = if (shown) 1f else 0f
         if (animate) fold.animateTo(target) else fold.snapTo(target)
     }
 
     private companion object {
-        const val CELL = 44
+        const val CELL = 50
     }
 }

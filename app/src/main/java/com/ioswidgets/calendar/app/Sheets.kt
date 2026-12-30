@@ -12,9 +12,11 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
+import com.ioswidgets.calendar.Accent
 import com.ioswidgets.calendar.CalendarInfo
 import com.ioswidgets.calendar.CalendarRepository
 import com.ioswidgets.calendar.Event
+import com.ioswidgets.calendar.EventColor
 import com.ioswidgets.calendar.EventEditor
 import com.ioswidgets.calendar.Face
 import com.ioswidgets.calendar.Labels
@@ -52,14 +54,14 @@ class CalendarsSheet(private val shell: Shell) {
             val allowed = repository.hasPermission()
             list.addView(context.text(context.getString(if (allowed) R.string.connect_account_body else R.string.connect_permission_body), 16f, Face.REGULAR, Ui.colors.secondary)
                 .apply { setLineSpacing(0f, 1.15f) }, spaced(top = 10, bottom = 16, start = 6, end = 6))
-            list.addView(context.wideButton(if (allowed) R.string.add_account else R.string.allow_access, 0, Ui.colors.red, 0xFFFFFFFF.toInt()) {
+            list.addView(context.wideButton(if (allowed) R.string.add_account else R.string.allow_access, 0, Ui.colors.tint, Ui.colors.onTint) {
                 if (allowed) shell.launch(addAccount()) else shell.requestAccess()
             }, spaced())
             return
         }
         for ((account, own) in calendars.groupBy { it.account }) list.addView(account(account, own))
         val anyHidden = calendars.any { !it.enabled }
-        list.addView(context.text(context.getString(if (anyHidden) R.string.show_all else R.string.hide_all), 17f, Face.MEDIUM, Ui.colors.red).apply {
+        list.addView(context.text(context.getString(if (anyHidden) R.string.show_all else R.string.hide_all), 17f, Face.MEDIUM, Ui.colors.tint).apply {
             gravity = Gravity.CENTER
             setPadding(0, 18.dp, 0, 6.dp)
             onTap {
@@ -125,6 +127,12 @@ class CalendarsSheet(private val shell: Shell) {
                 }
             }
         }
+        val accents = Accent.entries.map { EventColor(null, if (Ui.colors.dark) it.tone.dark else it.tone.light, context.getString(it.label)) }
+        ColorPicker(context, null, accents, Ui.colors.tint, R.string.accent_color) { picked ->
+            prefs.accent = Accent.entries[accents.indexOfFirst { it.color == picked }]
+            Widgets.refresh(context.applicationContext) {}
+            shell.restyled()
+        }.addTo(group)
         val starts = mapOf(null to R.string.week_auto, DayOfWeek.SUNDAY to R.string.sunday, DayOfWeek.MONDAY to R.string.monday, DayOfWeek.SATURDAY to R.string.saturday)
         choice(group, R.string.week_starts, R.drawable.ic_calendar, { context.getString(starts[prefs.weekStart] ?: R.string.week_auto) }) {
             starts.map { (day, name) ->
@@ -362,7 +370,7 @@ class Welcome(shell: Shell, private val allow: () -> Unit, private val skip: () 
             Triple(R.drawable.ic_widgets, R.string.welcome_three, R.string.welcome_three_body),
         )) {
             page.addView(context.line {
-                addView(context.icon(icon, Ui.colors.red, 30))
+                addView(context.icon(icon, Ui.colors.tint, 30))
                 addView(context.column {
                     addView(context.text(context.getString(title), 16f, Face.SEMIBOLD))
                     addView(context.text(context.getString(text), 15f, Face.REGULAR, Ui.colors.secondary).apply { setLineSpacing(0f, 1.12f) }, spaced(top = 3))
@@ -370,8 +378,8 @@ class Welcome(shell: Shell, private val allow: () -> Unit, private val skip: () 
             }, spaced(bottom = 24, start = 6, end = 6))
         }
         page.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
-        page.addView(context.wideButton(R.string.allow_access, 0, Ui.colors.red, 0xFFFFFFFF.toInt()) { allow() }, spaced())
-        page.addView(context.text(context.getString(R.string.not_now), 17f, Face.SEMIBOLD, Ui.colors.red).apply {
+        page.addView(context.wideButton(R.string.allow_access, 0, Ui.colors.tint, Ui.colors.onTint) { allow() }, spaced())
+        page.addView(context.text(context.getString(R.string.not_now), 17f, Face.SEMIBOLD, Ui.colors.tint).apply {
             gravity = Gravity.CENTER
             setPadding(0, 16.dp, 0, 14.dp)
             onTap(skip)
