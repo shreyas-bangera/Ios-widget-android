@@ -209,6 +209,39 @@ class ScreensTest {
         assertEquals(monthIndex(today.plusMonths(7)), activity.month.month)
     }
 
+    @Test fun `swiping the month turns one page, slow or fast`() {
+        fill()
+        val activity = open()
+        val view = activity.window.decorView
+        val y = activity.month.gridTop + 120f.dp
+        fun swipe(from: Float, to: Float, time: Long, steps: Int) {
+            val start = android.os.SystemClock.uptimeMillis()
+            fun send(action: Int, at: Float, x: Float) {
+                val event = android.view.MotionEvent.obtain(start, start + (at * time).toLong(), action, x, y, 0)
+                view.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            send(android.view.MotionEvent.ACTION_DOWN, 0f, from)
+            for (i in 1..steps) send(android.view.MotionEvent.ACTION_MOVE, i / steps.toFloat(), lerp(from, to, i / steps.toFloat()))
+            send(android.view.MotionEvent.ACTION_UP, 1f, to)
+            settle()
+        }
+        val start = activity.month.month
+        val wide = view.width.toFloat()
+        swipe(wide * .85f, wide * .2f, 220, 14)
+        assertEquals("Fast", start + 1, activity.month.month)
+        swipe(wide * .2f, wide * .85f, 900, 40)
+        assertEquals("Slow and back", start, activity.month.month)
+        swipe(wide * .9f, wide * .75f, 900, 20)
+        assertEquals("Not far enough", start, activity.month.month)
+        swipe(wide * .7f, wide * .4f, 90, 2)
+        assertEquals("A flick in two steps", start + 1, activity.month.month)
+        swipe(wide * .2f, wide * .8f, 1500, 1)
+        assertEquals("One long step, as on a busy phone", start, activity.month.month)
+        swipe(wide * .8f, wide * .2f, 325, 0)
+        assertEquals("Only down and up", start + 1, activity.month.month)
+    }
+
     @Test fun `a second tap on a day opens it`() {
         fill()
         val activity = open()
@@ -242,6 +275,8 @@ class ScreensTest {
         activity.tap(R.string.icon, text = true)
         activity.tap(R.string.coffee)
         assertEquals(Look(Kind.COFFEE, Cover.Picture(Scene.BEACH)), Looks(app).of(9))
+        val title = activity.views().first { it is TextView && it.isShown && it.text.toString() == "Christmas" }
+        assertEquals("The title keeps its margin", 20.dp, title.left)
         assertEquals("Nothing in the calendar itself changes", 0, calendar.updated.count { it.first == "events" })
     }
 

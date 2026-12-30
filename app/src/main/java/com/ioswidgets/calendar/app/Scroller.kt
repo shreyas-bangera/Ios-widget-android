@@ -95,6 +95,9 @@ class Drag(context: Context, private val listener: Listener) {
                 return
             }
             dragging = true
+            // On a busy phone the first step can be a long one; only the slop itself is left out.
+            fun past(d: Float) = if (abs(d) > slop) d - slop * Math.signum(d) else 0f
+            listener.onDrag(if (horizontal) past(dx) else 0f, if (horizontal) 0f else past(dy), horizontal)
         } else {
             listener.onDrag(event.x - lastX, event.y - lastY, horizontal)
         }
@@ -105,6 +108,7 @@ class Drag(context: Context, private val listener: Listener) {
     private fun up(event: MotionEvent) {
         handler.removeCallbacks(hold)
         val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
+        if (!cancelled) move(event) // The finger may have travelled since the last step, or without any.
         listener.onPress(event.x, event.y, false)
         if (abandoned) return
         if (carrying) {

@@ -200,14 +200,14 @@ class MonthView(context: Context, private val store: EventStore, private val wee
     /** Counts a turn that is still moving as done, without a jump on screen. */
     private fun endSlide() {
         val months = slide.target.roundToInt()
-        if (months == 0) return
         val left = slide.value - months
+        slide.stop()
         anchor += months
         slide.snapTo(left)
     }
 
     private fun slideTo(index: Int, velocity: Float = 0f) {
-        endSlide()
+        if (slide.running) endSlide()
         glide.stop()
         rest()
         if (abs(index - anchor) > 1) {
@@ -526,25 +526,31 @@ class MonthView(context: Context, private val store: EventStore, private val wee
         return drag.onTouch(event)
     }
 
-    override fun onTouch(): Boolean = glide.running.also { glide.stop() }
+    override fun onTouch(): Boolean {
+        val moving = glide.running || slide.running
+        glide.stop()
+        if (slide.running) endSlide()
+        return moving
+    }
+
     override fun canDrag(horizontal: Boolean) = !horizontal || style == MonthStyle.LIST
 
     override fun onDrag(dx: Float, dy: Float, horizontal: Boolean) {
         if (horizontal) {
-            endSlide()
             rest()
             slide.snapTo((slide.value - dx / width).coerceIn(-1f, 1f))
-        } else {
+        } else if (slide.value == 0f) {
             scrollBy(-dy)
         }
     }
 
     override fun onRelease(vx: Float, vy: Float, horizontal: Boolean) {
-        if (horizontal) {
+        if (horizontal || slide.value != 0f) {
             val way = when {
+                !horizontal -> slide.value.roundToInt()
                 vx < -FLICK -> 1
                 vx > FLICK -> -1
-                else -> (slide.value - project(vx) / width).roundToInt().coerceIn(-1, 1)
+                else -> (slide.value - project(vx) / width).let { if (it > .3f) 1 else if (it < -.3f) -1 else 0 }
             }
             return slideTo(anchor + way, -vx / width)
         }

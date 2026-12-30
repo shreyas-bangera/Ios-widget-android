@@ -122,7 +122,11 @@ class CoverView(context: Context, private val store: EventStore) : FrameLayout(c
         clipToOutline = true
         addView(picture, LayoutParams(MATCH, MATCH))
         addView(shade, LayoutParams(MATCH, MATCH))
-        addView(title, LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { setMargins(20.dp, 16.dp, 20.dp, 18.dp) })
+        addView(title, LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply {
+            topMargin = 16.dp
+            bottomMargin = 18.dp
+            marginStart = 20.dp // Not setMargins: the end is changed later, which would clear a plain left margin.
+        })
     }
 
     fun show(cover: Cover, kind: Kind, color: Int, text: String) {

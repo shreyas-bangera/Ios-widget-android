@@ -183,7 +183,10 @@ class EventRow(context: Context, private val labels: Labels, private val onTick:
             event.lastDay(zone) > day -> text("…", later)
             else -> text(labels.tight(event.end), later)
         }
-        place = event.location.lineSequence().firstOrNull().orEmpty()
+        // A bare link says less than what it is for.
+        place = event.location.lineSequence().firstOrNull().orEmpty().let {
+            if (!it.startsWith("http")) it else if (event.videoUrl != null) resources.getString(R.string.video_call) else it.substringAfter("://")
+        }
         fitted = 0
         contentDescription = listOf(event.title, labels.timeRange(event, day), place).filter { it.isNotEmpty() }.joinToString()
         requestLayout()
